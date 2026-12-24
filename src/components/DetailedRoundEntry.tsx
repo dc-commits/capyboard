@@ -12,6 +12,9 @@ export type DetailDraft = (Record<string, string> | undefined)[];
 
 type ToggleField = ScoreField & { kind: 'toggle' };
 
+/** Champs numériques par ligne ; au-delà, on passe à la ligne suivante */
+const NUMBERS_PER_ROW = 3;
+
 function isDisabled(field: ScoreField, draft: Record<string, string> | undefined): boolean {
   return field.disabledWhen !== undefined && draft?.[field.disabledWhen] === '1';
 }
@@ -67,6 +70,9 @@ type PlayerFieldsProps = {
 function PlayerFields({ scoring, values, onText, onToggle }: PlayerFieldsProps) {
   const numberFields = scoring.fields.filter((field) => field.kind === 'number');
   const toggleFields = scoring.fields.filter((field): field is ToggleField => field.kind === 'toggle');
+  const numberRows = Array.from({ length: Math.ceil(numberFields.length / NUMBERS_PER_ROW) }, (_, row) =>
+    numberFields.slice(row * NUMBERS_PER_ROW, (row + 1) * NUMBERS_PER_ROW),
+  );
   const groups = [...new Set(toggleFields.flatMap((field) => field.group ?? []))];
   const looseToggles = toggleFields.filter((field) => !field.group);
 
@@ -81,9 +87,9 @@ function PlayerFields({ scoring, values, onText, onToggle }: PlayerFieldsProps) 
 
   return (
     <View style={styles.fieldsBlock}>
-      {numberFields.length > 0 && (
-        <View style={styles.fields}>
-          {numberFields.map((field) => {
+      {numberRows.map((row, rowIndex) => (
+        <View key={rowIndex} style={styles.fields}>
+          {row.map((field) => {
             const disabled = isDisabled(field, values);
             return (
               <View key={field.key} style={styles.field}>
@@ -102,7 +108,7 @@ function PlayerFields({ scoring, values, onText, onToggle }: PlayerFieldsProps) 
             );
           })}
         </View>
-      )}
+      ))}
       {groups.map((group) => (
         <View key={group} style={styles.group}>
           <Text style={styles.label}>{group}</Text>

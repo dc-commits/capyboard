@@ -10,7 +10,7 @@ Application mobile (Android, iOS) pour lire les règles de ses jeux de société
 
 ## Fonctionnalités
 
-- **Bibliothèque de jeux** : on choisit ses jeux dans le catalogue (Skyjo, Capybaraka, Flip 7, Flip 7: With a Vengeance, Odin, 6 qui prend !, Le Baron, Mycelia, Service compris !) et on peut **créer les siens** depuis l'app (fiche, fin de partie, règles).
+- **Bibliothèque de jeux** : on choisit ses jeux dans le catalogue (Skyjo, Capybaraka, Flip 7, Flip 7: With a Vengeance, Odin, 6 qui prend !, Le Baron, Mycelia, Service compris !, Snack Arnaque, Oh My Brain) et on peut **créer les siens** depuis l'app (fiche, fin de partie, règles).
 - **Accueil léger** : favoris et jeux joués récemment en tuiles, recherche dans tous les jeux ; la bibliothèque complète (tri A → Z, plus joués, récents, filtres par nombre de joueurs et durée) a son propre écran.
 - **Règles** détaillées par sections, résumées d'après les livrets officiels.
 - **Feuille de score** par manche, avec une aide au calcul propre à chaque jeu :
@@ -20,6 +20,8 @@ Application mobile (Android, iOS) pour lire les règles de ses jeux de société
   - Flip 7: With a Vengeance : même saisie avec le 13, le Lucky 13, les malus et le ÷2 (The Zero et plancher à 0 gérés) ;
   - Odin : cartes restées en main ;
   - 6 qui prend ! et Le Baron : têtes de bœuf ;
+  - Snack Arnaque : collection de chaque joueur dans une fenêtre, majorités et cartes Bonus calculées ;
+  - Oh My Brain : cerveaux perdus à chaque manche, fin à 9 ;
   - Mycelia et Service compris ! : jeux sans score, on désigne simplement le ou les gagnants.
 - **Extensions** : choisies au lancement de la partie (Mycelia – Prisma), avec leurs règles dans un onglet à part.
 - **Fin de partie automatique** (seuil de points ou nombre de manches), reprise et revanche.

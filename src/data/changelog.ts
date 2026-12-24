@@ -14,6 +14,15 @@ export type ChangelogEntry = {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-24',
+    date: '2026-12-24',
+    title: 'Deux nouveaux jeux',
+    items: [
+      '🦝 Snack Arnaque : saisis les collections, les majorités et les Bonus se calculent tout seuls',
+      '🧠 Oh My Brain : note les cerveaux perdus, la partie s’arrête à 9',
+    ],
+  },
+  {
     id: '2026-11-23-e',
     date: '2026-11-23',
     title: 'Boutons du téléphone bien visibles',

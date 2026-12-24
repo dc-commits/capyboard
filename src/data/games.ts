@@ -125,8 +125,7 @@ function vengeanceScore(detail: RoundDetail): number {
   const flip7 = vengeanceNumberCount(detail) === 7;
   // The Zero : 0 point pour la manche, sauf Flip 7
   if (detail.n0 && !flip7) return 0;
-  const numbers =
-    VENGEANCE_NUMBERS.reduce((sum, value) => sum + (detail[`n${value}`] ? value : 0), 0) + (detail.lucky13 ? 13 : 0);
+  const numbers = VENGEANCE_NUMBERS.reduce((sum, value) => sum + (detail[`n${value}`] ? value : 0), 0) + (detail.lucky13 ? 13 : 0);
   const halved = detail.half ? Math.floor(numbers / 2) : numbers;
   const penalties = VENGEANCE_PENALTIES.reduce((sum, value) => sum + (detail[`m${value}`] ? value : 0), 0);
   return Math.max(0, halved - penalties) + (flip7 ? 15 : 0);
@@ -136,6 +135,45 @@ function vengeanceScore(detail: RoundDetail): number {
 export function capybarakaFiestaPoints(cards: number): number {
   const table = [0, 1, 3, 6, 10, 15];
   return cards < table.length ? table[cards] : 15 + (cards - 5) * 5;
+}
+
+/** Snack Arnaque : les 9 types de nourriture, avec leur valeur (majorité) et leur cuisine (cartes Bonus) */
+const SNACKS = [
+  { key: 'cheese', label: 'Fromage (1)', icon: '🧀', points: 1, cuisine: 'france' },
+  { key: 'burger', label: 'Burger (2)', icon: '🍔', points: 2, cuisine: 'usa' },
+  { key: 'shrimp', label: 'Crevette (3)', icon: '🍤', points: 3, cuisine: 'japan' },
+  { key: 'ramen', label: 'Ramen (4)', icon: '🍜', points: 4, cuisine: 'japan' },
+  { key: 'croissant', label: 'Croissant (5)', icon: '🥐', points: 5, cuisine: 'france' },
+  { key: 'milkshake', label: 'Milkshake (6)', icon: '🥤', points: 6, cuisine: 'usa' },
+  { key: 'donut', label: 'Donut (7)', icon: '🍩', points: 7, cuisine: 'usa' },
+  { key: 'sushi', label: 'Sushi (8)', icon: '🍣', points: 8, cuisine: 'japan' },
+  { key: 'macaron', label: 'Macaron (9)', icon: '🍪', points: 9, cuisine: 'france' },
+] as const;
+const SNACK_CUISINES = ['france', 'japan', 'usa'] as const;
+const SNACK_COLLECTION_SIZE = 9;
+
+function snackCuisineCount(detail: RoundDetail, cuisine: (typeof SNACK_CUISINES)[number]): number {
+  return SNACKS.reduce((sum, snack) => sum + (snack.cuisine === cuisine ? detail[snack.key] : 0), 0);
+}
+
+/** Cartes de la collection : la nourriture et les cartes Bonus, mais pas les ratons laveurs */
+function snackCollectionCount(detail: RoundDetail): number {
+  const bonuses = [...SNACK_CUISINES, 'multicolor', 'raccoonBonus'].filter((key) => detail[key]).length;
+  return SNACKS.reduce((sum, snack) => sum + detail[snack.key], bonuses);
+}
+
+/** Snack Arnaque : majorités (rien en cas d'égalité), puis cartes Bonus */
+function snackScore(detail: RoundDetail, round: (RoundDetail | null)[]): number | null {
+  const all = round.filter((other) => other !== null);
+  // Les majorités dépendent de la collection de tout le monde
+  if (all.length < round.length) return null;
+  const majorities = SNACKS.reduce((sum, { key, points }) => {
+    const alone = all.filter((other) => other[key] >= detail[key]).length === 1;
+    return sum + (detail[key] > 0 && alone ? points : 0);
+  }, 0);
+  const cuisines = SNACK_CUISINES.reduce((sum, cuisine) => sum + (detail[cuisine] ? snackCuisineCount(detail, cuisine) : 0), 0);
+  const multicolor = detail.multicolor && SNACK_CUISINES.every((cuisine) => snackCuisineCount(detail, cuisine) > 0) ? 5 : 0;
+  return majorities + cuisines + multicolor + (detail.raccoonBonus ? detail.raccoons : 0);
 }
 
 // Les règles sont des résumés rédigés d'après les livrets officiels, pas des copies.
@@ -912,6 +950,181 @@ export const BUILT_IN_GAMES: Game[] = [
       {
         title: 'Fin de partie',
         body: 'Un joueur est éliminé dès que son dernier personnage est dévoré, et ses cartes action sont défaussées. La partie s’arrête quand il ne reste plus qu’un peuple en jeu : il gagne. Si aucun ne survit, personne ne gagne.',
+      },
+    ],
+  },
+  {
+    id: 'snack-arnaque',
+    name: 'Snack Arnaque',
+    emoji: '🦝',
+    minPlayers: 2,
+    maxPlayers: 5,
+    durationMinutes: 15,
+    winner: 'highest',
+    endCondition: { type: 'rounds', count: 1 },
+    scoring: {
+      entry: 'modal',
+      fields: [
+        ...SNACKS.map(({ key, label, icon }): ScoreField => ({ kind: 'number', key, label, icon, signed: false, optional: true })),
+        { kind: 'number', key: 'raccoons', label: 'Ratons laveurs', icon: '🦝', signed: false, optional: true },
+        { kind: 'toggle', key: 'france', label: 'Bonus France', icon: '🇫🇷', exclusive: true },
+        { kind: 'toggle', key: 'japan', label: 'Bonus Japon', icon: '🇯🇵', exclusive: true },
+        { kind: 'toggle', key: 'usa', label: 'Bonus États-Unis', icon: '🇺🇸', exclusive: true },
+        { kind: 'toggle', key: 'multicolor', label: 'Bonus Multicolore', icon: '🌈', exclusive: true },
+        { kind: 'toggle', key: 'raccoonBonus', label: 'Bonus Raton laveur', icon: '🎭', exclusive: true },
+      ],
+      compute: snackScore,
+      tieBreakers: [],
+      hint: (detail) => {
+        const count = snackCollectionCount(detail);
+        if (count === 0) return null;
+        return `${count > SNACK_COLLECTION_SIZE ? '⚠️ ' : ''}${count} / ${SNACK_COLLECTION_SIZE} cartes (sans les ratons laveurs)`;
+      },
+    },
+    rules: [
+      {
+        title: 'But du jeu',
+        body: 'Des ratons laveurs gourmands remplissent leur collection de 9 cartes. On marque des points en ayant la majorité dans chaque type de nourriture, et grâce aux cartes Bonus. Le plus haut score gagne.',
+      },
+      {
+        title: 'Matériel',
+        body: '60 cartes : 45 Nourriture, 10 Ratons laveurs et 5 Bonus. Chaque type de nourriture a une valeur et une cuisine :',
+        items: [
+          'France : fromage (1), croissant (5), macaron (9)',
+          'Japon : beignet de crevette (3), ramen (4), sushi (8)',
+          'États-Unis : burger (2), milkshake (6), donut (7)',
+        ],
+      },
+      {
+        title: 'Mise en place',
+        body: 'Mélanger toutes les cartes en une pioche face cachée. Le joueur le plus gourmand commence, puis on joue dans le sens horaire.',
+      },
+      {
+        title: 'Tour de jeu',
+        items: [
+          '1. Piocher face visible de quoi arriver à 9 cartes en comptant sa collection : 9 cartes au premier tour, 5 si l’on en a déjà 4…',
+          '2. Choisir une seule des trois options ci-dessous.',
+          '3. Défausser les cartes piochées qu’on ne garde pas. Si la pioche est vide, mélanger la défausse.',
+          'Un joueur qui a déjà 9 cartes passe son tour.',
+        ],
+      },
+      {
+        title: 'Les trois options',
+        items: [
+          'Nourriture : prendre toutes les cartes piochées d’un même type.',
+          'Bonus : prendre une seule carte Bonus. Elle occupe une des 9 places de la collection.',
+          'Ratons laveurs : prendre tous ceux qu’on a piochés et les poser face cachée à côté de sa collection (ils ne comptent pas dans les 9). Chacun vole une carte au choix chez un adversaire, le même ou des différents.',
+          'Au-delà de 9 cartes dans la collection, on défausse le surplus.',
+          'Un joueur volé repiochera à son prochain tour pour revenir à 9.',
+        ],
+      },
+      {
+        title: 'Fin de partie',
+        body: 'La partie s’arrête dès que tous les joueurs ont 9 cartes. Ceux qui n’ont pas fini continuent à jouer jusque-là.',
+      },
+      {
+        title: 'Majorités',
+        body: 'Pour chaque type de nourriture, le joueur qui en a le plus marque sa valeur, une seule fois (5 donuts rapportent 7 points, pas 35). En cas d’égalité, personne ne marque ce type.',
+      },
+      {
+        title: 'Cartes Bonus',
+        items: [
+          'France, Japon, États-Unis : 1 point par carte Nourriture de cette cuisine dans sa collection.',
+          'Multicolore : 5 points si l’on a au moins une carte de chacune des trois cuisines.',
+          'Raton laveur : 1 point par Raton laveur récupéré pendant la partie. Sans ce Bonus, ils ne rapportent rien.',
+        ],
+      },
+      {
+        title: 'Vainqueur',
+        body: 'Le plus haut total gagne. En cas d’égalité, on partage la victoire.',
+      },
+    ],
+  },
+  {
+    id: 'oh-my-brain',
+    name: 'Oh My Brain',
+    emoji: '🧠',
+    minPlayers: 2,
+    maxPlayers: 5,
+    durationMinutes: 20,
+    // On note les cerveaux perdus : 9 perdus, c'est la fin, et le moins de pertes donne le plus de cerveaux restants
+    winner: 'lowest',
+    endCondition: { type: 'threshold', points: 9 },
+    endDescription: 'dès qu’un joueur a perdu ses 9 cerveaux',
+    scoring: {
+      // Négatif si l'on a gagné ou volé plus de cerveaux qu'on n'en a perdu
+      fields: [{ kind: 'number', key: 'lost', label: 'Cerveaux perdus', icon: '🧠', signed: true }],
+      compute: ({ lost }) => lost,
+      tieBreakers: [],
+    },
+    rules: [
+      {
+        title: 'But du jeu',
+        body: 'Se débarrasser de ses cartes Zomb’animaux avant les autres pour garder ses cerveaux. La partie s’arrête dès qu’un joueur perd son dernier cerveau : celui qui en a le plus gagne.',
+      },
+      {
+        title: 'Noter les scores',
+        body: 'Dans l’app, on note les cerveaux perdus par chacun pendant la manche. Chaque joueur en a 9 au départ : à 9 perdus, la partie s’arrête, et le plus petit total gagne.',
+        items: [
+          'Compter toutes les pertes : cartes restantes, tours sans jouer et cerveaux volés.',
+          'Déduire les cerveaux gagnés ou volés : le résultat peut être négatif.',
+        ],
+      },
+      {
+        title: 'Mise en place',
+        items: [
+          'Chaque joueur reçoit 9 cerveaux, une seule fois en début de partie.',
+          'Mélanger les 50 cartes. Distribuer 3 cartes à chacun : il en garde 2 en main et en place 1 dans son cimetière (son chevalet, qu’il est seul à voir). Recommencer deux fois, pour finir avec 6 cartes en main et 3 au cimetière.',
+          'Le reste forme la réserve. Au centre, on construira la horde.',
+          'À partir de la deuxième manche, celui qui a le moins de cerveaux commence.',
+        ],
+      },
+      {
+        title: 'Tour de jeu',
+        items: [
+          '1. Jouer une carte de sa main, strictement plus forte que celle du dessus de la horde (n’importe laquelle si la horde est vide).',
+          'On peut jouer plusieurs cartes identiques : une reste sur la horde, les autres vont dans les cimetières adverses de son choix.',
+          '2. Avec moins de 3 cartes en main, reprendre des cartes au choix dans son cimetière pour revenir à 3, tant qu’il en reste.',
+          'En cas d’oubli, si le joueur suivant a commencé, il faut attendre la fin de son prochain tour.',
+        ],
+      },
+      {
+        title: 'Si l’on ne peut pas (ou ne veut pas) jouer',
+        items: [
+          '1. Défausser toute la horde.',
+          '2. Perdre 1 cerveau. Si c’était le dernier, la partie s’arrête aussitôt.',
+          '3. Piocher 2 cartes dans la réserve : une en main, l’autre au cimetière. Si la réserve est vide, mélanger la défausse.',
+          '4. Jouer son tour normalement, sur une nouvelle horde.',
+        ],
+      },
+      {
+        title: 'Zomb’animaux taquins',
+        body: 'Leur pouvoir ne s’applique qu’une fois, même si l’on en joue plusieurs identiques.',
+        items: [
+          'Moustique (0) : se joue sur n’importe quelle carte.',
+          'Araignée (8) : le joueur suivant doit jouer une carte strictement inférieure à 8.',
+          'Souris (11) : défausser la horde et rejouer, après être revenu à 3 cartes en main si besoin.',
+        ],
+      },
+      {
+        title: 'Cartes Marshmallow',
+        body: 'Une carte avec un cube rose fait lancer le dé Marshmallow. On applique son effet, puis on complète sa main :',
+        items: [
+          'Mettre une carte de sa main dans le cimetière d’un adversaire.',
+          'Chaque joueur, soi compris, ajoute une carte de la réserve à son cimetière.',
+          'Voler 1 cerveau à un adversaire.',
+          'Gagner 1 cerveau.',
+          'Échanger sa main ou son cimetière avec celui d’un adversaire (jamais son cimetière contre un cimetière vide).',
+          'Rejouer.',
+        ],
+      },
+      {
+        title: 'Fin de manche',
+        body: 'La manche s’arrête dès qu’un joueur termine son tour sans aucune carte en main ni au cimetière. Si sa dernière carte est un Marshmallow, on applique d’abord le dé. Chaque adversaire perd alors 1 cerveau par carte restante, en main et au cimetière. S’il reste des cerveaux à tous, on redistribue pour une nouvelle manche.',
+      },
+      {
+        title: 'Fin de partie',
+        body: 'La partie s’arrête immédiatement quand un joueur perd son dernier cerveau, même en cours de manche (on ne compte alors pas les cartes restantes). Le joueur qui a le plus de cerveaux gagne ; en cas d’égalité, on partage la victoire.',
       },
     ],
   },

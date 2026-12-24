@@ -71,8 +71,8 @@ export function ScoreInput({
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'stretch', gap: 6 },
   column: { gap: 4, alignItems: 'stretch' },
-  input: { flex: 1, textAlign: 'center' },
-  compactInput: { flex: 0, minWidth: 0, paddingHorizontal: 4, paddingVertical: 8 },
+  input: { flex: 1, minWidth: 0, textAlign: 'center' },
+  compactInput: { flex: 0, paddingHorizontal: 4, paddingVertical: 8 },
   disabled: { opacity: 0.4 },
   sign: {
     width: 44,
