@@ -14,6 +14,16 @@ export type ChangelogEntry = {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-24-c',
+    date: '2026-12-24',
+    title: 'Encore neuf jeux',
+    items: [
+      '🔥 Uno No Mercy et Uno Flip',
+      '🐺 Silver, Mantis, Mito et Gang de Castors',
+      '🏊 Plouf Party, Battle Gum et l’autre Mycelia, le jeu de stratégie',
+    ],
+  },
+  {
     id: '2026-12-24-b',
     date: '2026-12-24',
     title: 'Dix jeux de plus',

@@ -12,8 +12,8 @@ type ScoreFieldBase = {
   key: string;
   label: string;
   icon: string;
-  /** Clé d'une case à cocher qui, cochée, neutralise ce champ (valeur 0) */
-  disabledWhen?: string;
+  /** Clés des cases à cocher qui, cochées, neutralisent ce champ (valeur 0) */
+  disabledWhen?: string[];
   /** Les cases d'un même groupe s'affichent en grille de cartes sous ce titre */
   group?: string;
 };
@@ -178,11 +178,31 @@ function snackScore(detail: RoundDetail, round: (RoundDetail | null)[]): number 
   return majorities + cuisines + multicolor + (detail.raccoonBonus ? detail.raccoons : 0);
 }
 
+/** Uno No Mercy : un joueur éliminé rapporte un forfait, quelles que soient ses cartes */
+const NO_MERCY_ELIMINATION_POINTS = 250;
+
 /** Uno : celui qui a fini marque les points restés dans la main de tous les autres */
 function unoScore(detail: RoundDetail, round: (RoundDetail | null)[]): number | null {
   const all = round.filter((other) => other !== null);
   if (all.length < round.length || !all.some((other) => other.won)) return null;
-  return detail.won ? all.reduce((sum, other) => sum + other.hand, 0) : 0;
+  return detail.won ? all.reduce((sum, other) => sum + (other.eliminated ? NO_MERCY_ELIMINATION_POINTS : other.hand), 0) : 0;
+}
+
+/** Uno et Uno Flip : la main des autres va à celui qui a fini */
+const UNO_SCORING: DetailedScoring = {
+  fields: [
+    { kind: 'number', key: 'hand', label: 'Points restés en main', icon: '✋', signed: false, disabledWhen: ['won'] },
+    { kind: 'toggle', key: 'won', label: 'A fini la manche', icon: '🏁', exclusive: true },
+  ],
+  compute: unoScore,
+  tieBreakers: [],
+};
+
+/** Silver : 0 pour celui qui déclenche le décompte avec le plus petit village (même à égalité), sinon 10 de pénalité */
+function silverScore({ village, caller }: RoundDetail, round: (RoundDetail | null)[]): number | null {
+  if (!caller) return village;
+  if (round.some((other) => other === null)) return null;
+  return round.every((other) => other !== null && other.village >= village) ? 0 : village + 10;
 }
 
 /** 1 point au gagnant de la manche ; rien tant qu'il n'est pas désigné */
@@ -395,7 +415,7 @@ export const BUILT_IN_GAMES: Game[] = [
           label: String(value),
           icon: String(value),
           group: 'Numéros',
-          disabledWhen: 'bust',
+          disabledWhen: ['bust'],
         })),
         ...FLIP7_BONUSES.map((value): ScoreField => ({
           kind: 'toggle',
@@ -403,9 +423,9 @@ export const BUILT_IN_GAMES: Game[] = [
           label: `+${value}`,
           icon: `+${value}`,
           group: 'Bonus',
-          disabledWhen: 'bust',
+          disabledWhen: ['bust'],
         })),
-        { kind: 'toggle', key: 'double', label: '×2', icon: '×2', group: 'Bonus', disabledWhen: 'bust' },
+        { kind: 'toggle', key: 'double', label: '×2', icon: '×2', group: 'Bonus', disabledWhen: ['bust'] },
         { kind: 'toggle', key: 'bust', label: 'Sauté', icon: '💥' },
       ],
       groupLimits: { Numéros: 7 },
@@ -512,18 +532,18 @@ export const BUILT_IN_GAMES: Game[] = [
           label: String(value),
           icon: String(value),
           group: 'Numéros',
-          disabledWhen: 'bust',
+          disabledWhen: ['bust'],
         })),
-        { kind: 'toggle', key: 'lucky13', label: '🍀13', icon: '🍀', group: 'Numéros', disabledWhen: 'bust' },
+        { kind: 'toggle', key: 'lucky13', label: '🍀13', icon: '🍀', group: 'Numéros', disabledWhen: ['bust'] },
         ...VENGEANCE_PENALTIES.map((value): ScoreField => ({
           kind: 'toggle',
           key: `m${value}`,
           label: `−${value}`,
           icon: `−${value}`,
           group: 'Malus',
-          disabledWhen: 'bust',
+          disabledWhen: ['bust'],
         })),
-        { kind: 'toggle', key: 'half', label: '÷2', icon: '÷2', group: 'Malus', disabledWhen: 'bust' },
+        { kind: 'toggle', key: 'half', label: '÷2', icon: '÷2', group: 'Malus', disabledWhen: ['bust'] },
         { kind: 'toggle', key: 'bust', label: 'Sauté', icon: '💥' },
       ],
       groupLimits: { Numéros: 7 },
@@ -1242,14 +1262,7 @@ export const BUILT_IN_GAMES: Game[] = [
     durationMinutes: 15,
     winner: 'highest',
     endCondition: { type: 'threshold', points: 500 },
-    scoring: {
-      fields: [
-        { kind: 'number', key: 'hand', label: 'Points restés en main', icon: '✋', signed: false, disabledWhen: 'won' },
-        { kind: 'toggle', key: 'won', label: 'A fini la manche', icon: '🏁', exclusive: true },
-      ],
-      compute: unoScore,
-      tieBreakers: [],
-    },
+    scoring: UNO_SCORING,
     rules: [
       {
         title: 'But du jeu',
@@ -1889,6 +1902,670 @@ export const BUILT_IN_GAMES: Game[] = [
       {
         title: 'Fin de manche et de partie',
         body: 'Le premier à poser sa dernière carte gagne la manche et commence la première histoire de la suivante. Le premier à gagner 3 manches l’emporte. Dans l’app, coche le gagnant de chaque manche.',
+      },
+    ],
+  },
+  {
+    id: 'uno-no-mercy',
+    name: 'Uno No Mercy',
+    emoji: '🔥',
+    minPlayers: 2,
+    maxPlayers: 6,
+    durationMinutes: 45,
+    winner: 'highest',
+    endCondition: { type: 'threshold', points: 1000 },
+    scoring: {
+      fields: [
+        { kind: 'number', key: 'hand', label: 'Points restés en main', icon: '✋', signed: false, disabledWhen: ['won', 'eliminated'] },
+        { kind: 'toggle', key: 'won', label: 'A gagné la manche', icon: '🏁', exclusive: true },
+        { kind: 'toggle', key: 'eliminated', label: 'Éliminé', icon: '💀', disabledWhen: ['won'] },
+      ],
+      compute: unoScore,
+      tieBreakers: [],
+    },
+    rules: [
+      {
+        title: 'But du jeu',
+        body: 'Le Uno sans pitié : se débarrasser de toutes ses cartes, ou être le dernier joueur encore en jeu quand les autres sont éliminés.',
+      },
+      {
+        title: 'Une manche ou des points ?',
+        body: 'La règle de base se joue en une seule manche, sans points. L’app suit la version aux points, en option dans la règle : le premier à 1000 points gagne. Pour une seule manche, saisis-la puis touche « Terminer la partie ».',
+      },
+      {
+        title: 'Mise en place',
+        body: 'Distribuer 7 cartes à chacun. Retourner la première carte de la pioche ; si c’est une carte action, en retourner une autre. Le joueur à gauche du donneur commence.',
+      },
+      {
+        title: 'Tour de jeu',
+        items: [
+          'Poser une carte de la même couleur, du même chiffre ou du même symbole, ou un Joker.',
+          'Si l’on ne peut pas jouer, piocher jusqu’à trouver une carte jouable.',
+          'Dire « Uno ! » à une carte restante. Un joueur pris en faute avant le tour suivant pioche 2 cartes.',
+        ],
+      },
+      {
+        title: 'Règles sans pitié',
+        items: [
+          'Cumul : on peut répondre à une carte + par une carte + de valeur égale ou supérieure. Les pénalités s’additionnent, et le premier qui ne peut pas répondre pioche tout.',
+          'Pitié : un joueur qui a 25 cartes ou plus en main est éliminé.',
+          '7 : échanger obligatoirement sa main avec le joueur de son choix.',
+          '0 : tout le monde passe sa main au suivant, dans le sens du jeu.',
+        ],
+      },
+      {
+        title: 'Cartes action de couleur',
+        items: [
+          '+2 et +4 : le joueur suivant pioche et passe son tour.',
+          'Passer : le joueur suivant est sauté. Inverser : le sens du jeu change.',
+          'Poser tout : se défausser de toutes ses cartes de cette couleur.',
+          'Passer tout le monde : on rejoue aussitôt.',
+        ],
+      },
+      {
+        title: 'Jokers',
+        items: [
+          'Inverser +4 : le sens change, puis le nouveau suivant pioche 4 cartes et passe son tour.',
+          '+6 et +10 : le joueur suivant pioche et passe son tour.',
+          'Roulette des couleurs : le suivant annonce une couleur et pioche jusqu’à en trouver une carte. Il garde tout et passe son tour.',
+        ],
+      },
+      {
+        title: 'À 2 joueurs',
+        items: [
+          'Inverser : on rejoue.',
+          'Inverser +4 : l’adversaire est sauté et c’est celui qui l’a joué qui pioche 4 cartes, sauf s’il répond par une autre carte +.',
+        ],
+      },
+      {
+        title: 'Score de manche',
+        body: 'Le gagnant marque les cartes restées chez les autres :',
+        items: [
+          'Cartes 0 à 9 : leur valeur',
+          'Cartes action de couleur : 20 points',
+          'Jokers : 50 points',
+          'Joueur éliminé pendant la manche : 250 points, sans compter ses cartes',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'uno-flip',
+    name: 'Uno Flip',
+    emoji: '🔄',
+    minPlayers: 2,
+    maxPlayers: 10,
+    durationMinutes: 30,
+    winner: 'highest',
+    endCondition: { type: 'threshold', points: 500 },
+    scoring: UNO_SCORING,
+    rules: [
+      {
+        title: 'But du jeu',
+        body: 'Un Uno avec des cartes recto verso : un côté clair, et un côté sombre plus méchant. Celui qui finit une manche marque les points restés chez les autres ; le premier à 500 gagne.',
+      },
+      {
+        title: 'Mise en place',
+        items: [
+          'Orienter toutes les cartes dans le même sens et distribuer 7 cartes à chacun, côté clair vers soi.',
+          'Poser la pioche côté clair caché, puis retourner la première carte pour commencer le talon.',
+          'Le joueur à gauche du donneur commence.',
+        ],
+      },
+      {
+        title: 'Tour de jeu',
+        items: [
+          'Poser une carte de la même couleur, du même chiffre ou du même symbole, ou un Joker.',
+          'Sinon, piocher une carte : si elle est jouable, on peut la poser aussitôt.',
+          'Dire « Uno ! » en posant son avant-dernière carte, sous peine de piocher 2 cartes.',
+        ],
+      },
+      {
+        title: 'La carte Flip',
+        body: 'Tout se retourne : le talon, la pioche et la main de chacun. On joue alors de l’autre côté, jusqu’à la prochaine carte Flip.',
+      },
+      {
+        title: 'Côté clair',
+        items: [
+          '+1 : le joueur suivant pioche une carte et passe son tour.',
+          'Inversion : le sens change. Passer : le suivant est sauté.',
+          'Joker : choisir la couleur.',
+          'Joker +2 : choisir la couleur ; le suivant pioche 2 cartes et passe son tour. Jouable seulement si l’on n’a pas la couleur demandée.',
+        ],
+      },
+      {
+        title: 'Côté sombre',
+        items: [
+          '+5 : le joueur suivant pioche 5 cartes et passe son tour.',
+          'Inversion : le sens change.',
+          'Passer tous un tour : on rejoue aussitôt.',
+          'Joker : choisir la couleur.',
+          'Joker Pioche couleur : le suivant pioche jusqu’à trouver la couleur choisie, et passe son tour. Jouable seulement si l’on n’a pas la couleur demandée.',
+        ],
+      },
+      {
+        title: 'Contester un Joker',
+        body: 'Celui qui doit piocher à cause d’un Joker +2 ou Pioche couleur peut contester. Si l’autre avait la couleur demandée, c’est lui qui pioche. Sinon, celui qui a contesté pioche 2 cartes de plus.',
+      },
+      {
+        title: 'Score de manche',
+        body: 'Si la dernière carte fait piocher, le suivant pioche avant le décompte. On compte les cartes du côté où l’on jouait (la règle ne le précise pas, c’est l’usage).',
+        items: [
+          'Chiffres : leur valeur',
+          '+1 : 10 points',
+          '+5, Inversion, Passer, Flip : 20 points',
+          'Passer tous un tour : 30 points',
+          'Joker : 40 points',
+          'Joker +2 : 50 points',
+          'Joker Pioche couleur : 60 points',
+        ],
+      },
+      {
+        title: 'Variante',
+        body: 'Chacun garde les points de sa propre main. Quand un joueur atteint 500, le plus petit total gagne (l’app ne compte pas cette variante).',
+      },
+    ],
+  },
+  {
+    id: 'mito',
+    name: 'Mito',
+    emoji: '🕷️',
+    minPlayers: 3,
+    maxPlayers: 5,
+    durationMinutes: 20,
+    winner: 'lowest',
+    endCondition: { type: 'rounds', count: 4 },
+    roundsByPlayers: { 3: 3, 4: 4, 5: 5 },
+    endDescription: 'après autant de manches que de joueurs',
+    scoring: {
+      entry: 'modal',
+      fields: [
+        { kind: 'number', key: 'numbers', label: 'Nombre (1)', icon: '🔢', signed: false, optional: true },
+        { kind: 'number', key: 'actions', label: 'Action (5)', icon: '🕷️', signed: false, optional: true },
+        { kind: 'number', key: 'mitos', label: 'Mito (10)', icon: '🤥', signed: false, optional: true },
+      ],
+      compute: ({ numbers, actions, mitos }) => numbers + 5 * actions + 10 * mitos,
+      tieBreakers: [],
+    },
+    rules: [
+      {
+        title: 'But du jeu',
+        body: 'Se débarrasser de ses cartes… en trichant ! Les cartes restées en main coûtent des points : le plus petit total gagne.',
+      },
+      {
+        title: 'Matériel',
+        body: '72 cartes : 43 cartes Nombre, 20 cartes Action, 8 cartes Mito et la Gardienne punaise.',
+      },
+      {
+        title: 'Mise en place',
+        items: [
+          'Le plus âgé prend la Gardienne punaise et la pose devant lui.',
+          'Distribuer 8 cartes à chacun. Le reste forme la pioche ; retourner une carte pour commencer la défausse.',
+        ],
+      },
+      {
+        title: 'Tour de jeu',
+        items: [
+          'Celui qui a la Gardienne commence, puis on joue dans le sens horaire.',
+          'Poser une carte qui vaut exactement 1 de plus ou de moins que celle de la défausse. Les valeurs tournent de 1 à 5 : on peut passer de 5 à 1.',
+          'Si l’on ne peut pas, piocher une carte.',
+        ],
+      },
+      {
+        title: 'Tricher',
+        items: [
+          'Tout le monde, sauf la Gardienne, peut faire disparaître des cartes : sous la table, dans une manche, par-dessus l’épaule…',
+          'Une carte à la fois, en gardant sa main au-dessus de la table, et jamais sa dernière carte.',
+          'On ne dénonce pas les autres à la Gardienne.',
+        ],
+      },
+      {
+        title: 'La Gardienne punaise',
+        items: [
+          'Elle joue normalement, mais n’a pas le droit de tricher. Elle dit « Vu ! » quand elle surprend un tricheur.',
+          'Bien vu : le tricheur reprend sa carte, en reçoit une de la Gardienne et prend sa place.',
+          'Raté : la Gardienne pioche une carte et garde son rôle.',
+        ],
+      },
+      {
+        title: 'Cartes spéciales',
+        items: [
+          'Mito : elle ne se joue pas et ne se donne pas, il faut la faire disparaître. Seule la Gardienne peut la poser.',
+          'Araignée : donner une de ses cartes au joueur de son choix.',
+          'Moustique : tous les autres tapent sur la carte. Le plus lent reçoit une carte de chacun.',
+          'Cafard : les autres se dépêchent de poser une carte de même valeur. Seule la plus rapide reste.',
+          'Fourmi : tous les autres piochent une carte.',
+        ],
+      },
+      {
+        title: 'Fin de manche',
+        body: 'La manche s’arrête dès qu’un joueur n’a plus de cartes. Chacun compte celles qu’il lui reste :',
+        items: ['Carte Nombre : 1 point', 'Carte Action : 5 points', 'Carte Mito : 10 points'],
+      },
+      {
+        title: 'Fin de partie',
+        body: 'On joue autant de manches que de joueurs. À chaque manche, la Gardienne passe au joueur à gauche de celui qui avait commencé. Le plus petit total gagne.',
+      },
+    ],
+  },
+  {
+    id: 'plouf-party',
+    name: 'Plouf Party',
+    emoji: '🏊',
+    minPlayers: 2,
+    maxPlayers: 6,
+    durationMinutes: 15,
+    // Jeu d'élimination : pas de score
+    winner: 'highest',
+    scoreless: true,
+    endCondition: { type: 'manual' },
+    endDescription: 'quand il ne reste que 2 couleurs autour de la piscine',
+    rules: [
+      {
+        title: 'But du jeu',
+        body: 'Pousser les autres à l’eau sans dévoiler sa couleur, et rester au bord de la piscine le plus longtemps possible.',
+      },
+      {
+        title: 'Mise en place',
+        items: [
+          'Placer les 18 pions au hasard autour de la piscine, sans regarder le numéro caché dessous (1, 2 ou 3).',
+          'Chacun tire en secret un jeton qui lui donne sa couleur : 3 pions sont à lui. Les jetons en trop restent face cachée.',
+          'Le dernier à avoir nagé dans une piscine commence.',
+        ],
+      },
+      {
+        title: 'Tour de jeu',
+        items: [
+          '1. Choisir n’importe quel pion au bord et montrer son numéro à tous.',
+          '2. Le déplacer d’autant de cases, dans un sens ou dans l’autre.',
+          '3. S’il arrive sur une case occupée, le pion qui s’y trouvait tombe à l’eau.',
+          'On ne peut pas annuler le déplacement du joueur précédent.',
+        ],
+      },
+      {
+        title: 'Le plongeoir',
+        body: 'Si le pion déplacé passe par le plongeoir ou s’y arrête, on peut deviner la couleur d’un adversaire :',
+        items: ['Bonne réponse : tous ses pions tombent à l’eau, il est éliminé.', 'Mauvaise réponse : c’est ce qui nous arrive.'],
+      },
+      {
+        title: 'Élimination',
+        body: 'Quand son troisième pion tombe à l’eau, un joueur révèle sa couleur et quitte la partie.',
+      },
+      {
+        title: 'Fin de partie',
+        items: [
+          'La partie s’arrête quand il ne reste que 2 couleurs autour de la piscine : le pion le plus proche du plongeoir gagne.',
+          'En cas d’égalité, c’est le pion avec le plus grand numéro.',
+          'À moins de 6, le dernier joueur encore en jeu gagne aussitôt.',
+          'À 2 joueurs, la partie s’arrête quand il reste 3 couleurs.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'gang-de-castors',
+    name: 'Gang de Castors',
+    emoji: '🦫',
+    minPlayers: 2,
+    maxPlayers: 6,
+    durationMinutes: 20,
+    winner: 'lowest',
+    endCondition: { type: 'rounds', count: 4 },
+    roundsByPlayers: { 2: 4, 3: 3, 4: 4, 5: 5, 6: 6 },
+    endDescription: 'après autant de manches que de joueurs (4 à 2 joueurs)',
+    scoring: {
+      fields: [{ kind: 'number', key: 'sum', label: 'Total des 4 cartes', icon: '🦫', signed: false }],
+      compute: ({ sum }) => sum,
+      tieBreakers: [],
+    },
+    rules: [
+      {
+        title: 'But du jeu',
+        body: 'Avoir le plus petit total avec ses 4 cartes, sans les connaître toutes. Le plus petit score à la fin gagne.',
+      },
+      {
+        title: 'Mise en place',
+        items: [
+          'Chacun aligne 4 cartes face cachée devant lui. Le reste forme la pioche ; retourner une carte pour commencer la défausse.',
+          'Chacun regarde en secret, une seule fois, les deux cartes aux extrémités de sa rangée.',
+          'Le joueur à gauche du donneur commence.',
+        ],
+      },
+      {
+        title: 'Tour de jeu',
+        body: 'À son tour, on choisit une option :',
+        items: [
+          'Prendre la carte de la défausse et l’échanger avec une des siennes, sans la regarder avant. Impossible si c’est une carte action.',
+          'Ou piocher. Une carte chiffre s’échange avec une des siennes, ou se défausse. Une carte action se joue, ou se défausse sans effet.',
+        ],
+      },
+      {
+        title: 'Cartes action',
+        items: [
+          'Échange : échanger une de ses cartes avec celle d’un adversaire, sans les regarder.',
+          'Regarder : regarder une de ses 4 cartes en secret.',
+          'Piocher : piocher une carte. Si elle ne plaît pas, la défausser et en piocher une seconde, qu’il faut utiliser.',
+        ],
+      },
+      {
+        title: 'Fin de manche',
+        items: [
+          'Une fois que chacun a joué au moins un tour, un joueur peut taper sur la table à la fin du sien et annoncer « dernier tour ». Les autres jouent encore une fois.',
+          'On révèle ses cartes et on additionne leurs valeurs (0 à 9).',
+          'Une carte action est remplacée par la première carte de la pioche, jusqu’à obtenir un chiffre.',
+          'Il n’y a ni bonus ni pénalité pour celui qui a annoncé la fin.',
+        ],
+      },
+      {
+        title: 'Fin de partie',
+        body: 'On joue autant de manches que de joueurs, ou 4 manches à 2 joueurs. Le plus petit total gagne.',
+      },
+    ],
+  },
+  {
+    id: 'mantis',
+    name: 'Mantis',
+    emoji: '🦐',
+    minPlayers: 2,
+    maxPlayers: 6,
+    durationMinutes: 10,
+    winner: 'highest',
+    endCondition: { type: 'rounds', count: 1 },
+    endDescription: 'dès qu’un joueur a 10 cartes marquées (15 à 2 joueurs)',
+    scoring: {
+      fields: [
+        { kind: 'number', key: 'pile', label: 'Cartes marquées', icon: '🦐', signed: false },
+        { kind: 'number', key: 'tank', label: 'Zone de jeu', icon: '🌊', signed: false, optional: true },
+      ],
+      compute: ({ pile }) => pile,
+      tieBreakers: [{ label: 'le plus de cartes dans la zone de jeu', icon: '🌊', better: 'highest', value: ({ tank }) => tank }],
+    },
+    rules: [
+      {
+        title: 'But du jeu',
+        body: 'Réunir des crevettes-mantes de la même couleur pour les marquer, ou les voler aux autres. Le premier à 10 cartes marquées gagne.',
+      },
+      {
+        title: 'Mise en place',
+        body: 'Distribuer 4 cartes face visible à chacun : c’est sa zone de jeu, triée par couleur. Le reste forme la pioche. Le dos d’une carte montre 3 couleurs, dont la sienne.',
+      },
+      {
+        title: 'Tour de jeu',
+        body: 'Regarder le dos de la première carte de la pioche, puis choisir avant de la retourner :',
+        items: [
+          'Marquer : la retourner dans sa zone de jeu. Si l’on a déjà sa couleur, toutes les cartes de cette couleur, la nouvelle comprise, vont dans sa pile de score. Sinon, elle reste dans la zone.',
+          'Voler : la retourner chez un adversaire. S’il a déjà sa couleur, on prend toutes ses cartes de cette couleur et on les pose dans sa propre zone de jeu. Sinon, il garde la carte.',
+        ],
+      },
+      {
+        title: 'À savoir',
+        items: [
+          'Les cartes volées ne sont pas marquées : elles vont dans sa zone de jeu, où les autres peuvent les reprendre.',
+          'La pile de score est face cachée, mais on doit dire combien de cartes elle contient si on nous le demande.',
+        ],
+      },
+      {
+        title: 'Fin de partie',
+        items: [
+          'Le premier à avoir 10 cartes ou plus dans sa pile de score gagne aussitôt.',
+          'Si la pioche se vide avant, c’est celui qui en a le plus. En cas d’égalité, on compare les cartes de la zone de jeu.',
+          'Dans l’app, saisis les cartes marquées de chacun à la fin. « Zone de jeu » sert seulement à départager.',
+        ],
+      },
+      {
+        title: 'À 2 joueurs',
+        body: 'On joue jusqu’à 15 cartes, et on rejoue après chaque vol réussi.',
+      },
+      {
+        title: 'Cartes à icône',
+        body: 'Certaines éditions ont des icônes au dos de quelques cartes. Elles s’appliquent quand la carte permet de réussir un vol, sauf à 2 joueurs :',
+        items: [
+          'Rejouer un tour complet.',
+          'Prendre une carte dans la pile de score d’un joueur.',
+          'Mettre directement les cartes volées dans sa pile de score.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'mycelia-strategie',
+    name: 'Mycelia (stratégie)',
+    emoji: '🍃',
+    minPlayers: 1,
+    maxPlayers: 4,
+    durationMinutes: 75,
+    winner: 'highest',
+    endCondition: { type: 'rounds', count: 1 },
+    endDescription: 'dès qu’un joueur a un champignon décomposé sous chacun de ses 5 tapis',
+    scoring: {
+      fields: [
+        { kind: 'number', key: 'points', label: 'Points', icon: '💎', signed: false },
+        { kind: 'number', key: 'insects', label: 'Insectes', icon: '🐞', signed: false },
+        { kind: 'number', key: 'grown', label: 'Champignons', icon: '🍄', signed: false, optional: true },
+        { kind: 'toggle', key: 'end', label: 'Jeton de fin (+5)', icon: '🏁', exclusive: true },
+      ],
+      compute: ({ points, insects, end }) => points + Math.floor(insects / 2) + (end ? 5 : 0),
+      tieBreakers: [
+        { label: 'le plus de champignons', icon: '🍄', better: 'highest', value: ({ grown }) => grown },
+        { label: 'le plus d’insectes', icon: '🐞', better: 'highest', value: ({ insects }) => insects },
+      ],
+    },
+    rules: [
+      {
+        title: 'But du jeu',
+        body: '« Un jeu de stratégie champignonnesque » : répandre ses spores dans la forêt, y faire pousser des champignons, puis les laisser se décomposer pour gagner leurs pouvoirs. Le plus haut score gagne.',
+      },
+      {
+        title: 'Matériel',
+        body: 'Des tuiles triangulaires de 4 couleurs et des noires (joker), 69 cartes Champignon, un dé de vent, des jetons Insecte et, pour chacun, 5 tapis, 30 spores et un champignon mère.',
+      },
+      {
+        title: 'Mise en place',
+        items: [
+          'Former une étoile avec 12 tuiles et poser un insecte sur celles qui en montrent un.',
+          'Chacun reçoit 1 insecte, 3 cartes et 5 tapis. À 2 joueurs, le second reçoit une carte de plus.',
+          'Dans l’ordre inverse du tour, placer son champignon mère sur une des 6 tuiles du centre (pas une noire, une seule mère par tuile).',
+          'Révéler 3 cartes : c’est le marché.',
+        ],
+      },
+      {
+        title: 'Tour de jeu',
+        body: 'Faire 2 actions différentes parmi 6 :',
+        items: [
+          'Se déplacer : la mère avance de 1 ou 2 tuiles et ramasse les insectes sur son passage.',
+          'Explorer : ajouter une tuile à la forêt.',
+          'Sporuler : choisir sa mère (2 spores) ou un champignon (le nombre de sa carte, deux fois au plus), puis lancer le dé de vent.',
+          'Fructifier : dépenser des spores reliées, sur les bonnes couleurs, pour poser une carte sur un tapis libre.',
+          'Décomposer : glisser sous son tapis un champignon qui a sporulé deux fois, et appliquer son pouvoir.',
+          'Découvrir : prendre une carte du marché ou de la pioche.',
+        ],
+      },
+      {
+        title: 'À tout moment de son tour',
+        items: [
+          '1 insecte : renouveler le marché.',
+          '2 insectes : déplacer la mère d’un adversaire.',
+          '3 cartes de sa main : gagner 1 insecte.',
+        ],
+      },
+      {
+        title: 'Fin de partie',
+        body: 'Dès qu’un joueur a au moins une carte décomposée sous chacun de ses 5 tapis, la partie s’arrête aussitôt et il prend le jeton de fin.',
+      },
+      {
+        title: 'Score',
+        items: [
+          'Points : la valeur (losange doré) de tous ses champignons, sur les tapis et dessous.',
+          'Insectes : 1 point pour 2 insectes restants (calculé par l’app).',
+          'Jeton de fin : 5 points.',
+          'Égalité : le plus de champignons, puis le plus d’insectes. Le champ « Champignons » sert seulement à départager.',
+        ],
+      },
+      {
+        title: 'Partie courte et solo',
+        items: [
+          'Partie courte : on joue avec 3 ou 4 tapis, et le jeton de fin vaut 3 ou 4 points. Dans l’app, ajoute-les aux points sans cocher la case.',
+          'Solo : on affronte l’Automate. Il marque 5 points par champignon, plus ses insectes, sans jamais prendre le jeton de fin.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'battle-gum',
+    name: 'Battle Gum',
+    emoji: '🍬',
+    minPlayers: 2,
+    maxPlayers: 4,
+    durationMinutes: 15,
+    // Le premier à vider son jeu gagne, sans score
+    winner: 'highest',
+    scoreless: true,
+    endCondition: { type: 'manual' },
+    endDescription: 'dès qu’un joueur n’a plus de cartes',
+    rules: [
+      {
+        title: 'But du jeu',
+        body: 'Être le premier à se débarrasser de toutes ses cartes : celles de sa main et celles posées devant soi.',
+      },
+      {
+        title: 'Mise en place',
+        items: [
+          'Chacun reçoit 9 cartes : 3 face cachée devant lui, 3 face visible par-dessus et 3 en main. Le reste forme la pioche.',
+          'Avant de commencer, on peut échanger des cartes de sa main avec ses cartes visibles, sans regarder les cachées.',
+        ],
+      },
+      {
+        title: 'Tour de jeu',
+        items: [
+          'Le joueur à gauche du donneur pose 1, 2 ou 3 cartes de même valeur.',
+          'Le suivant doit poser au moins une carte de valeur égale ou supérieure.',
+          'Après avoir joué, repiocher pour revenir à 3 cartes.',
+          'Si l’on ne peut pas jouer, ramasser toute la pile. Le dernier à avoir posé une carte relance.',
+          'Quand la pioche est vide, on prend ses cartes visibles, puis ses cartes cachées.',
+        ],
+      },
+      {
+        title: 'Cartes spéciales',
+        items: [
+          '00 (Ninja) : se joue à tout moment, sans valeur.',
+          '1 : la plus faible. Elle se joue seulement pour lancer, ou pour contrer un 13.',
+          '6 : le joueur suivant peut jouer une ou plusieurs cartes de valeur 6 ou moins.',
+          '8 : le joueur suivant passe son tour (autant de joueurs que de 8 posés).',
+          '9 : la pile quitte définitivement la partie.',
+          '13 : donner la pile au joueur de son choix, qui ne peut la contrer qu’avec un 13 ou un 1.',
+        ],
+      },
+      {
+        title: 'Fin de partie',
+        body: 'Le premier à n’avoir plus aucune carte, en main ou devant lui, gagne.',
+      },
+      {
+        title: 'Variantes',
+        items: [
+          'Quatre cartes de même valeur à la suite : la pile quitte la partie.',
+          'Si deux cartes identiques viennent d’être posées, celui qui a les deux autres peut les jouer, même hors de son tour, et la pile quitte la partie (sauf avec des 6).',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'silver',
+    name: 'Silver : L’Amulette',
+    emoji: '🐺',
+    minPlayers: 2,
+    maxPlayers: 4,
+    durationMinutes: 45,
+    winner: 'lowest',
+    endCondition: { type: 'rounds', count: 4 },
+    scoring: {
+      fields: [
+        { kind: 'number', key: 'village', label: 'Total du village', icon: '🏘️', signed: false },
+        { kind: 'toggle', key: 'caller', label: 'A déclenché le décompte', icon: '📣', exclusive: true },
+      ],
+      compute: silverScore,
+      tieBreakers: [],
+    },
+    rules: [
+      {
+        title: 'But du jeu',
+        body: 'Avoir le village le moins dangereux : le plus petit total de cartes. Après 4 manches, le plus petit score gagne.',
+      },
+      {
+        title: 'Matériel',
+        body: '52 cartes Personnage de 0 à 13 et l’Amulette d’argent : deux 0, deux 13 et quatre cartes de chaque autre valeur.',
+      },
+      {
+        title: 'Mise en place',
+        items: [
+          'Retirer des cartes au hasard sans les regarder : 5 à 3 joueurs, 10 à 2 joueurs.',
+          'Chacun aligne 5 cartes face cachée, son village, et en regarde 2 en secret. On ne change jamais l’ordre des cartes.',
+          'Retourner une carte pour commencer la défausse. Le plus jeune commence ; ensuite, c’est celui qui a marqué le moins de points.',
+        ],
+      },
+      {
+        title: 'Tour de jeu',
+        body: 'À son tour, on choisit une action :',
+        items: [
+          'Piocher une carte, puis la défausser (en utilisant son pouvoir si elle en a un) ou l’échanger, face cachée, avec une ou plusieurs cartes de son village.',
+          'Prendre la carte de la défausse et l’échanger, face visible, avec une ou plusieurs cartes de son village.',
+          'Déclencher le décompte, seulement avec 4 cartes ou moins dans son village.',
+        ],
+      },
+      {
+        title: 'Échanger plusieurs cartes',
+        items: [
+          'Elles doivent toutes avoir la même valeur : c’est ainsi que le village rétrécit.',
+          'En cas d’erreur, on les garde toutes face visible et on ajoute la nouvelle carte à son village.',
+          'Si l’on avait annoncé 3 cartes ou plus, on prend aussi une carte de pénalité face cachée.',
+        ],
+      },
+      {
+        title: 'Pouvoirs : face visible dans un village',
+        items: [
+          '0 : la manche s’arrête quand les deux 0 sont visibles.',
+          '1 : révéler une carte de la pioche ; on peut la prendre au lieu de piocher.',
+          '2 : à son tour, regarder une de ses cartes cachées.',
+          '3 : protège une autre de ses cartes contre les adversaires.',
+          '4 : piocher une carte de plus et en choisir une.',
+        ],
+      },
+      {
+        title: 'Pouvoirs : en défaussant la carte piochée',
+        items: [
+          '5 : retourner face visible une de ses cartes.',
+          '6 : retourner face visible une carte de n’importe quel village.',
+          '7 : regarder jusqu’à 2 de ses cartes.',
+          '8 : regarder une carte d’un adversaire.',
+          '9 : regarder une carte cachée de n’importe quel village.',
+          '10 (le Maître) : prendre une carte au choix dans la défausse et l’échanger, face visible.',
+          '11 : regarder la première carte de la pioche et l’échanger avec une carte d’un autre village, ou des siennes.',
+          '12 : échanger une de ses cartes avec celle d’un adversaire, puis regarder la carte reçue.',
+          '13 : pas de pouvoir en la défaussant, mais elle sert de joker dans un échange de plusieurs cartes.',
+        ],
+      },
+      {
+        title: 'Fin de manche',
+        items: [
+          'Après un décompte déclenché, chaque adversaire joue un dernier tour.',
+          'La manche s’arrête aussi quand la pioche est vide, ou quand les deux 0 sont visibles.',
+        ],
+      },
+      {
+        title: 'Score de manche',
+        items: [
+          'Chacun marque le total de son village.',
+          'Celui qui a déclenché le décompte marque 0 s’il a le plus petit total, même à égalité, et prend l’amulette.',
+          'Sinon, il marque son total plus 10 points.',
+          'Dans l’app, saisis les totaux et coche celui qui a déclenché le décompte.',
+        ],
+      },
+      {
+        title: 'L’Amulette d’argent',
+        body: 'À la manche suivante, celui qui l’a gagnée peut la poser une fois sur une de ses cartes. Plus personne, lui compris, ne peut regarder, prendre ou échanger cette carte jusqu’à la fin de la manche.',
+      },
+      {
+        title: 'Fin de partie',
+        body: 'Après 4 manches, le plus petit total gagne. En cas d’égalité, c’est celui qui a l’amulette ; sinon, on partage la victoire. L’app ne connaît pas le porteur de l’amulette : elle affiche une égalité.',
       },
     ],
   },

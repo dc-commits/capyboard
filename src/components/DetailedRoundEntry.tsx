@@ -16,7 +16,7 @@ type ToggleField = ScoreField & { kind: 'toggle' };
 const NUMBERS_PER_ROW = 3;
 
 function isDisabled(field: ScoreField, draft: Record<string, string> | undefined): boolean {
-  return field.disabledWhen !== undefined && draft?.[field.disabledWhen] === '1';
+  return field.disabledWhen?.some((key) => draft?.[key] === '1') ?? false;
 }
 
 /**
@@ -52,7 +52,7 @@ export function formatDetail(scoring: DetailedScoring, detail: RoundDetail): str
   return scoring.fields
     .flatMap((field) => {
       if (detail[field.key] === undefined) return [];
-      if (field.disabledWhen && detail[field.disabledWhen]) return [];
+      if (field.disabledWhen?.some((key) => detail[key])) return [];
       if (field.kind === 'toggle') return detail[field.key] ? [field.icon] : [];
       return detail[field.key] !== 0 || !field.optional ? [`${field.icon}${detail[field.key]}`] : [];
     })

@@ -10,7 +10,7 @@ Application mobile (Android, iOS) pour lire les règles de ses jeux de société
 
 ## Fonctionnalités
 
-- **Bibliothèque de jeux** : on choisit ses jeux dans le catalogue (Skyjo, Capybaraka, Flip 7, Flip 7: With a Vengeance, Odin, 6 qui prend !, Le Baron, Mycelia, Service compris !, Snack Arnaque, Oh My Brain, Canardage, Uno, Uno Boomo, Armadöra, Salade 2 points, Noé, Wizard, 2 sans 3, Crack List, Crack Story) et on peut **créer les siens** depuis l'app (fiche, fin de partie, règles).
+- **Bibliothèque de jeux** : on choisit ses jeux dans le catalogue (Skyjo, Capybaraka, Flip 7, Flip 7: With a Vengeance, Odin, 6 qui prend !, Le Baron, Mycelia, Service compris !, Snack Arnaque, Oh My Brain, Canardage, Uno, Uno Boomo, Armadöra, Salade 2 points, Noé, Wizard, 2 sans 3, Crack List, Crack Story, Uno No Mercy, Uno Flip, Mito, Plouf Party, Gang de Castors, Mantis, Mycelia (stratégie), Battle Gum, Silver) et on peut **créer les siens** depuis l'app (fiche, fin de partie, règles).
 - **Accueil léger** : favoris et jeux joués récemment en tuiles, recherche dans tous les jeux ; la bibliothèque complète (tri A → Z, plus joués, récents, filtres par nombre de joueurs et durée) a son propre écran.
 - **Règles** détaillées par sections, résumées d'après les livrets officiels.
 - **Feuille de score** par manche, avec une aide au calcul propre à chaque jeu :
@@ -22,13 +22,16 @@ Application mobile (Android, iOS) pour lire les règles de ses jeux de société
   - 6 qui prend ! et Le Baron : têtes de bœuf ;
   - Snack Arnaque : collection de chaque joueur dans une fenêtre, majorités et cartes Bonus calculées ;
   - Oh My Brain : cerveaux perdus à chaque manche, fin à 9 ;
-  - Uno : points restés en main, attribués à celui qui a fini ;
+  - Uno, Uno Flip et Uno No Mercy : points restés en main, attribués à celui qui a fini (250 par joueur éliminé dans No Mercy) ;
   - Wizard : plis annoncés et gagnés, nombre de manches selon le nombre de joueurs ;
   - 2 sans 3 : couleurs visibles, cartes cachées et bonus (bonus final calculé) ;
   - Noé : gouttes restées en main ; Armadöra : or gagné, départage au plus gros tas ;
   - Crack List et Crack Story : on coche le gagnant de chaque manche, fin à 3 ;
+  - Silver : total du village, 0 ou +10 pour celui qui déclenche le décompte ;
+  - Mito : cartes restées en main par type ; Gang de Castors : total des 4 cartes (manches selon le nombre de joueurs) ;
+  - Mantis : cartes marquées ; Mycelia (stratégie) : points, insectes et jeton de fin, départages officiels ;
   - Salade 2 points : total saisi directement ;
-  - Mycelia, Service compris !, Canardage et Uno Boomo : jeux sans score, on désigne simplement le ou les gagnants.
+  - Mycelia, Service compris !, Canardage, Uno Boomo, Plouf Party et Battle Gum : jeux sans score, on désigne simplement le ou les gagnants.
 - **Extensions** : choisies au lancement de la partie (Mycelia – Prisma), avec leurs règles dans un onglet à part.
 - **Fin de partie automatique** (seuil de points ou nombre de manches), reprise et revanche.
 - **Scores cachés** (au choix, à tout moment) : manches et totaux masqués jusqu'à la fin, puis révélation d'un coup ; la revanche garde le mode.
