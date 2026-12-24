@@ -86,6 +86,8 @@ export type Game = {
   /** Qui gagne : le plus haut total ou le plus bas */
   winner: 'highest' | 'lowest';
   endCondition: EndCondition;
+  /** Nombre de manches selon le nombre de joueurs (remplace celui de `endCondition`) */
+  roundsByPlayers?: Record<number, number>;
   /** Remplace la description générée de la fin de partie (jeux sans score, par exemple) */
   endDescription?: string;
   /** Pas de score : en fin de partie, on désigne seulement le ou les gagnants */
@@ -174,6 +176,34 @@ function snackScore(detail: RoundDetail, round: (RoundDetail | null)[]): number 
   const cuisines = SNACK_CUISINES.reduce((sum, cuisine) => sum + (detail[cuisine] ? snackCuisineCount(detail, cuisine) : 0), 0);
   const multicolor = detail.multicolor && SNACK_CUISINES.every((cuisine) => snackCuisineCount(detail, cuisine) > 0) ? 5 : 0;
   return majorities + cuisines + multicolor + (detail.raccoonBonus ? detail.raccoons : 0);
+}
+
+/** Uno : celui qui a fini marque les points restés dans la main de tous les autres */
+function unoScore(detail: RoundDetail, round: (RoundDetail | null)[]): number | null {
+  const all = round.filter((other) => other !== null);
+  if (all.length < round.length || !all.some((other) => other.won)) return null;
+  return detail.won ? all.reduce((sum, other) => sum + other.hand, 0) : 0;
+}
+
+/** 1 point au gagnant de la manche ; rien tant qu'il n'est pas désigné */
+const ROUND_WINNER_SCORING: DetailedScoring = {
+  fields: [{ kind: 'toggle', key: 'won', label: 'A gagné la manche', icon: '🏆', exclusive: true }],
+  compute: ({ won }, round) => (round.some((detail) => detail?.won) ? won : null),
+  tieBreakers: [],
+};
+
+const TWO_NOT_THREE_BONUSES = [10, 7, 5, 3];
+
+/** 2 sans 3 : bonus final selon le nombre de couleurs encore visibles */
+function twoNotThreeFinalBonus({ singles, pairs }: RoundDetail): number {
+  const visible = singles + pairs;
+  if (visible === 7) return 10;
+  return visible === 6 ? 5 : 0;
+}
+
+function twoNotThreeScore(detail: RoundDetail): number {
+  const bonus = TWO_NOT_THREE_BONUSES.reduce((sum, value) => sum + (detail[`b${value}`] ? value : 0), 0);
+  return detail.singles + detail.pairs * 5 - detail.hidden + bonus + twoNotThreeFinalBonus(detail);
 }
 
 // Les règles sont des résumés rédigés d'après les livrets officiels, pas des copies.
@@ -1128,7 +1158,747 @@ export const BUILT_IN_GAMES: Game[] = [
       },
     ],
   },
+  {
+    id: 'canardage',
+    name: 'Canardage',
+    emoji: '🦆',
+    minPlayers: 3,
+    maxPlayers: 6,
+    durationMinutes: 20,
+    // Jeu d'élimination : pas de score
+    winner: 'highest',
+    scoreless: true,
+    endCondition: { type: 'manual' },
+    endDescription: 'quand il ne reste les canards que d’un seul joueur',
+    rules: [
+      {
+        title: 'But du jeu',
+        body: 'Les canards de tout le monde défilent sur la ligne de tir. Le dernier joueur à avoir au moins un canard vivant gagne.',
+      },
+      {
+        title: 'Matériel',
+        items: [
+          'Un plateau : la ligne de tir et ses 6 emplacements, avec 6 cibles.',
+          '36 canards (6 par couleur) et 5 cartes Eau.',
+          '54 cartes Action.',
+        ],
+      },
+      {
+        title: 'Mise en place',
+        items: [
+          'Chacun choisit une couleur et pose un de ses canards devant lui : il rappelle sa couleur et ne joue pas.',
+          'Mélanger les 5 autres canards de chaque joueur avec des cartes Eau : 5 à 6 joueurs, 4 à 5, 3 à 4, 2 à 3.',
+          'Révéler 6 cartes sur la ligne de tir et distribuer 3 cartes Action à chacun.',
+          'Le propriétaire du canard en tête de ligne commence, puis on joue dans le sens horaire.',
+        ],
+      },
+      {
+        title: 'Tour de jeu',
+        items: [
+          '1. Jouer une carte Action : c’est obligatoire, même si elle nous dessert.',
+          '2. Appliquer son effet.',
+          '3. Repiocher pour revenir à 3 cartes.',
+          'On ne défausse une carte sans effet que si les trois sont injouables.',
+          'Quand un canard est touché, la ligne avance et une nouvelle carte arrive au bout. Les cibles restent sur leur emplacement, elles ne suivent pas les canards.',
+        ],
+      },
+      {
+        title: 'Cartes : viser et tirer',
+        items: [
+          'En joue : placer une cible. 2 pour le prix d’un : deux cibles côte à côte.',
+          'Pan ! : tirer sur une carte visée, puis retirer la cible. Sur une carte Eau, seule la cible part.',
+          'Ducky Luke : tirer sur n’importe quelle carte, visée ou non.',
+          'Oups ! : tirer sur la voisine d’une carte visée.',
+          'Canards enchaînés : tirer sur deux cartes voisines, toutes les deux visées.',
+          'Rectifier le tir : décaler une cible d’un emplacement.',
+          'Peace & Love : retirer toutes les cibles.',
+        ],
+      },
+      {
+        title: 'Cartes : bouger et se cacher',
+        items: [
+          'En avant marche : la première carte passe sous la pile et la ligne avance.',
+          'Canard blasé, Canard pressé : échanger son canard avec la carte de derrière, ou de devant.',
+          'Fulguro coin : son canard passe en première position.',
+          'Canarchie : réorganiser la ligne comme on veut.',
+          'Danse des canards : remélanger la ligne et révéler 6 nouvelles cartes.',
+          'Planqué : cacher son canard sous un canard voisin.',
+          'À couvert ! : protéger un emplacement jusqu’à son prochain tour.',
+          'Walking Duck : remettre un canard touché sous la pile.',
+        ],
+      },
+      {
+        title: 'Fin de partie',
+        body: 'Un joueur dont les 6 canards sont devant lui ne peut plus gagner, mais il continue à jouer ses cartes. La partie s’arrête quand un seul joueur a encore des canards vivants : il gagne.',
+      },
+    ],
+  },
+  {
+    id: 'uno',
+    name: 'Uno',
+    emoji: '🌈',
+    minPlayers: 2,
+    maxPlayers: 10,
+    durationMinutes: 15,
+    winner: 'highest',
+    endCondition: { type: 'threshold', points: 500 },
+    scoring: {
+      fields: [
+        { kind: 'number', key: 'hand', label: 'Points restés en main', icon: '✋', signed: false, disabledWhen: 'won' },
+        { kind: 'toggle', key: 'won', label: 'A fini la manche', icon: '🏁', exclusive: true },
+      ],
+      compute: unoScore,
+      tieBreakers: [],
+    },
+    rules: [
+      {
+        title: 'But du jeu',
+        body: 'Être le premier à se débarrasser de toutes ses cartes. Celui qui finit une manche marque les points restés dans la main des autres ; le premier à 500 points gagne.',
+      },
+      {
+        title: 'Matériel',
+        body: 'Des cartes de 4 couleurs (bleu, vert, rouge, jaune), numérotées de 0 à 9, et des cartes spéciales : +2, Inversion, Passe ton tour, Joker et Super Joker +4. Selon l’édition, il y a aussi des cartes à personnaliser et une carte pour mélanger ou échanger les mains.',
+      },
+      {
+        title: 'Mise en place',
+        items: [
+          'Distribuer 7 cartes à chacun. Le reste forme la pioche.',
+          'Retourner la première carte de la pioche pour commencer le talon ; si c’est un Super Joker +4, en retourner une autre.',
+          'Le joueur à gauche du donneur commence.',
+        ],
+      },
+      {
+        title: 'Tour de jeu',
+        items: [
+          'Poser une carte de la même couleur, du même chiffre ou du même symbole que celle du talon, ou un Joker.',
+          'Sinon, piocher une carte. Si elle est jouable, on peut la poser aussitôt ; sinon, le tour est fini.',
+          'On peut choisir de ne pas jouer : on pioche alors une carte, et on ne peut poser que celle-là.',
+          'Pioche vide : mélanger le talon pour en refaire une.',
+        ],
+      },
+      {
+        title: 'Cartes spéciales',
+        items: [
+          '+2 : le joueur suivant pioche 2 cartes et passe son tour.',
+          'Inversion : le sens du jeu change.',
+          'Passe ton tour : le joueur suivant est sauté.',
+          'Joker : se joue toujours, et on choisit la couleur.',
+          'Super Joker +4 : on choisit la couleur, le suivant pioche 4 cartes et passe son tour. On ne peut le jouer que si l’on n’a aucune carte de la couleur demandée.',
+          'Mélanger les mains (selon l’édition) : ramasser toutes les mains, mélanger et redistribuer, puis choisir la couleur.',
+        ],
+      },
+      {
+        title: 'Contester un +4',
+        body: 'Celui qui doit piocher peut contester. L’autre lui montre sa main : s’il avait une carte de la couleur demandée, c’est lui qui pioche 4 cartes. Sinon, celui qui a contesté en pioche 6.',
+      },
+      {
+        title: 'Dire « Uno ! »',
+        body: 'On l’annonce en posant son avant-dernière carte. Un joueur pris en faute avant que le suivant ait joué pioche 2 cartes.',
+      },
+      {
+        title: 'Fin de manche',
+        body: 'La manche s’arrête quand un joueur pose sa dernière carte. Si c’est un +2 ou un +4, le suivant pioche quand même, et ces cartes comptent. Chacun additionne les cartes qu’il lui reste :',
+        items: [
+          'Cartes 0 à 9 : leur valeur',
+          '+2, Inversion, Passe ton tour : 20 points',
+          'Mélanger les mains, carte à personnaliser : 40 points',
+          'Joker, Super Joker +4 : 50 points',
+          'Dans l’app, coche le joueur qui a fini et saisis la main des autres : il marque le total.',
+        ],
+      },
+      {
+        title: 'À 2 joueurs',
+        items: ['Inversion se joue comme Passe ton tour : on rejoue aussitôt.', 'Après un +2 ou un +4, l’adversaire pioche et on rejoue.'],
+      },
+      {
+        title: 'Variantes',
+        items: [
+          'Chacun pour soi : chaque joueur garde les points de sa propre main. Quand l’un atteint 500, le plus petit total gagne (l’app ne compte pas cette variante).',
+          'Cumul : on peut répondre à un +2 par un +2, ou à un +4 par un +4 ; le suivant pioche le tout. Ce n’est pas dans la règle de base.',
+          'Sept-zéro : sur un 7, échanger sa main avec un joueur ; sur un 0, tout le monde passe sa main au suivant.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'uno-boomo',
+    name: 'Uno Boomo',
+    emoji: '💣',
+    minPlayers: 2,
+    maxPlayers: 6,
+    durationMinutes: 20,
+    // Jeu d'élimination : le dernier joueur avec une bombe active gagne
+    winner: 'highest',
+    scoreless: true,
+    endCondition: { type: 'manual' },
+    endDescription: 'quand un seul joueur a encore une bombe active',
+    rules: [
+      {
+        title: 'But du jeu',
+        body: 'Chacun ajoute du temps à la minuterie sans jamais dépasser 60. Le dernier joueur à avoir encore une bombe active gagne.',
+      },
+      {
+        title: 'Mise en place',
+        items: [
+          'Chaque joueur pose 3 cartes Bombe à retardement devant lui, côté bombe : ce sont ses vies.',
+          'Mélanger les autres cartes et en distribuer 7 à chacun. Le reste forme la pioche.',
+          'La minuterie commence à 0. Le joueur à gauche du donneur commence.',
+        ],
+      },
+      {
+        title: 'Tour de jeu',
+        items: [
+          'Jouer une carte : un 5 ou un 10, qu’on ajoute à la minuterie en annonçant le total, ou une carte action.',
+          'On ne repioche pas après avoir joué.',
+          '60 pile, tout va bien. Au-dessus de 60, la bombe explose.',
+        ],
+      },
+      {
+        title: 'Cartes action',
+        body: 'Elles ne changent pas la minuterie, sauf les cartes Minuterie et le Boom.',
+        items: [
+          'Minuterie :0, :30 ou :60 : la minuterie passe à cette valeur.',
+          'Piochez tous 1 ou 2 cartes : tous les autres piochent.',
+          'Inversion : le sens du jeu change. Passer : le joueur suivant est sauté.',
+          'Jouez double : le suivant doit jouer deux cartes, la première étant un 5, un 10 ou une Minuterie. S’il ne peut pas, il perd une bombe.',
+          'Échange : échanger sa main avec un joueur.',
+          'Boom : tous les autres doivent jouer un Désamorçage ou perdre une bombe. Si tous désamorcent, c’est celui qui a joué le Boom qui en perd une. La minuterie revient à 0.',
+          'Désamorçage : protège d’un Boom.',
+        ],
+      },
+      {
+        title: 'Perdre une bombe',
+        body: 'La manche s’arrête et on retourne une bombe côté explosion :',
+        items: [
+          'Un joueur dépasse 60 : il en perd une.',
+          'Un joueur pose sa dernière carte : tous les autres en perdent une.',
+          'Un Boom est joué : ceux qui n’ont pas de Désamorçage en perdent une.',
+          'Un joueur ne peut pas répondre à Jouez double : il en perd une.',
+          'Ensuite, chacun complète sa main à 7 cartes et la minuterie repart de 0.',
+        ],
+      },
+      {
+        title: 'Fin de partie',
+        body: 'Un joueur dont les 3 bombes ont explosé est éliminé. Le dernier avec une bombe active gagne.',
+      },
+      {
+        title: 'Variante courte',
+        body: 'La partie s’arrête dès qu’un joueur est éliminé : celui qui a le plus de bombes actives gagne. En cas d’égalité, le plus petit total de cartes en main l’emporte (les cartes action valent 1 point).',
+      },
+    ],
+  },
+  {
+    id: 'armadora',
+    name: 'Armadöra',
+    emoji: '🏰',
+    minPlayers: 2,
+    maxPlayers: 4,
+    durationMinutes: 30,
+    winner: 'highest',
+    endCondition: { type: 'rounds', count: 1 },
+    scoring: {
+      fields: [
+        { kind: 'number', key: 'gold', label: 'Or gagné', icon: '🪙', signed: false },
+        { kind: 'number', key: 'pile', label: 'Plus gros tas', icon: '⛰️', signed: false, optional: true },
+      ],
+      compute: ({ gold }) => gold,
+      tieBreakers: [{ label: 'le plus gros tas d’or', icon: '⛰️', better: 'highest', value: ({ pile }) => pile }],
+    },
+    rules: [
+      {
+        title: 'But du jeu',
+        body: 'Orcs, Gobelins, Elfes et Mages se disputent l’or des nains. On place ses guerriers face cachée et on dresse des palissades pour découper le plateau en territoires. Le plus fort de chaque territoire prend son or ; le plus riche gagne.',
+      },
+      {
+        title: 'Mise en place',
+        items: [
+          'Répartir les 40 cubes d’or en 8 tas (3, 4, 4, 5, 5, 6, 6 et 7), placés au hasard sur les 8 mines.',
+          'Chacun choisit un peuple et cache ses guerriers derrière son écran : 16 à 2 joueurs, 11 à 3, 8 à 4.',
+          'À 2 joueurs : 11 guerriers de force 1, 2 de force 2, puis un 3, un 4 et un 5.',
+          'À 3 joueurs : 7 de force 1, 2 de force 2, un 3 et un 4.',
+          'À 4 joueurs : 5 de force 1, un 2, un 3 et un 4. Les joueurs face à face font équipe.',
+        ],
+      },
+      {
+        title: 'Tour de jeu',
+        body: 'À son tour, on choisit une action :',
+        items: [
+          'Placer un guerrier face cachée sur une case libre.',
+          'Ou placer une ou deux palissades entre des cases, jamais sur le bord du plateau. Un territoire doit toujours compter au moins 4 cases.',
+          'Convenir au départ si l’on peut revoir ses guerriers déjà posés.',
+        ],
+      },
+      {
+        title: 'Fin de partie',
+        body: 'Celui qui ne peut plus ou ne veut plus jouer passe, et ne rejoue plus. La partie s’arrête quand tout le monde a passé. On révèle alors tous les guerriers.',
+      },
+      {
+        title: 'Partager l’or',
+        items: [
+          'Dans chaque territoire, chacun additionne la force de ses guerriers. Le plus fort prend tout l’or.',
+          'En cas d’égalité, les plus forts partagent à parts égales ; le reste est perdu.',
+          'Garder un tas d’or séparé par territoire : ils servent à départager.',
+        ],
+      },
+      {
+        title: 'Vainqueur',
+        items: [
+          'Le plus d’or gagne. En cas d’égalité, on compare le plus gros tas de chacun, puis le deuxième, etc.',
+          'Dans l’app, le champ « Plus gros tas » sert seulement à départager : on peut le laisser vide.',
+          'À 4 joueurs, on additionne l’or de l’équipe : saisir le même total pour les deux partenaires, qui gagnent ensemble.',
+        ],
+      },
+      {
+        title: 'Règle avancée',
+        body: 'Les peuples sont tirés au sort. Une fois par tour, avant son action, on peut utiliser un de ses pouvoirs (deux pour le Mage et l’Elfe, un pour l’Orc et le Gobelin) :',
+        items: [
+          'Mage : regarder en secret un guerrier adverse.',
+          'Elfe : une flèche enlève 1 de force à un guerrier adverse, dans un territoire où l’on a un Elfe et qui n’est pas plein.',
+          'Gobelin : placer un guerrier de plus, face visible.',
+          'Orc : placer une palissade de plus.',
+          'Renfort : chacun en a un. Il se place à la place de l’action normale et donne +1 à un guerrier d’un territoire plein (un seul par territoire). En cas d’égalité dans ce territoire, celui qui l’a posé prend tout.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'salade-2-points',
+    name: 'Salade 2 points',
+    emoji: '🥗',
+    minPlayers: 2,
+    maxPlayers: 6,
+    durationMinutes: 20,
+    winner: 'highest',
+    // Une seule manche par défaut ; « Reprendre la partie » permet d'en enchaîner d'autres
+    endCondition: { type: 'rounds', count: 1 },
+    rules: [
+      {
+        title: 'But du jeu',
+        body: 'Ramasser des légumes et des cartes Point qui disent combien ils rapportent. Le plus haut score gagne.',
+      },
+      {
+        title: 'Matériel',
+        body: '108 cartes recto verso : un objectif côté Point, un légume de l’autre côté. Il y a 18 cartes de chaque légume : laitue, tomate, carotte, oignon, chou et poivron.',
+      },
+      {
+        title: 'Mise en place',
+        items: [
+          'Retirer au hasard des cartes de chaque légume : 12 à 2 joueurs, 9 à 3, 6 à 4, 3 à 5, aucune à 6.',
+          'Mélanger et former 3 piles à peu près égales, côté Point visible.',
+          'Retourner 2 cartes de chaque pile en dessous : ces 6 légumes forment le marché.',
+          'Le dernier à avoir mangé de la salade commence.',
+        ],
+      },
+      {
+        title: 'Tour de jeu',
+        items: [
+          'Prendre une carte Point sur une des piles, ou 2 cartes Légume au marché.',
+          'Une fois par tour, on peut retourner une de ses cartes Point côté Légume, jamais l’inverse.',
+          'Compléter le marché avec la pile de la même colonne. Si une pile est vide, couper la plus grosse en deux.',
+        ],
+      },
+      {
+        title: 'Décompte',
+        body: 'La partie s’arrête quand il ne reste plus de cartes. On additionne ses cartes Point :',
+        items: [
+          'Chaque carte compte autant de fois que sa condition est remplie.',
+          'Un même légume peut servir à plusieurs cartes Point.',
+          'Certaines cartes font perdre des points pour certains légumes.',
+          'Cartes « le plus de… » : en cas d’égalité, on marque quand même les points.',
+        ],
+      },
+      {
+        title: 'Exemple',
+        body: 'Avec 3 oignons, 1 chou, 5 carottes, 3 laitues et 2 tomates :',
+        items: [
+          '8 points par trio tomate, laitue et carotte : 16',
+          '5 points par paire de carottes : 10',
+          '3 points par carotte, −2 par oignon : 9',
+          '10 points pour le plus d’oignons : 10',
+          '5 points par légume possédé au moins 3 fois : 15',
+          'Total : 60 points',
+        ],
+      },
+      {
+        title: 'Vainqueur',
+        body: 'Le plus haut score gagne. En cas d’égalité, c’est celui qui a joué en dernier.',
+        items: ['En plusieurs manches : on conseille 3 manches à 2 joueurs et 2 manches à 3 joueurs, en additionnant les points.'],
+      },
+    ],
+  },
+  {
+    id: 'noe',
+    name: 'Noé',
+    emoji: '🚢',
+    minPlayers: 2,
+    maxPlayers: 5,
+    durationMinutes: 30,
+    winner: 'lowest',
+    endCondition: { type: 'rounds', count: 3 },
+    scoring: {
+      fields: [{ kind: 'number', key: 'drops', label: 'Gouttes en main', icon: '💧', signed: false }],
+      compute: ({ drops }) => drops,
+      tieBreakers: [],
+    },
+    rules: [
+      {
+        title: 'But du jeu',
+        body: 'Faire monter ses animaux dans les embarcations avant le déluge. Les animaux restés en main coûtent des gouttes d’eau : le plus petit total après 3 manches gagne.',
+      },
+      {
+        title: 'Mise en place',
+        items: [
+          'Retirer les animaux marqués 4+ et 5+ à 2 ou 3 joueurs, et seulement les 5+ à 4 joueurs.',
+          'Placer 5 embarcations autour du plateau, 3 en réserve au centre, et Noé sur l’une des 5.',
+          'Poser un animal au hasard sur chacune des 5, puis distribuer 8 animaux à chacun.',
+          'Le plus petit joueur commence la première manche ; ensuite, c’est celui qui a le plus de points.',
+        ],
+      },
+      {
+        title: 'Tour de jeu',
+        items: [
+          '1. Faire monter un animal de sa main dans l’embarcation où se trouve Noé.',
+          '2. Déplacer Noé : après un mâle, vers une embarcation d’en face ; après une femelle, vers celle juste à gauche ou à droite.',
+        ],
+      },
+      {
+        title: 'Faire monter un animal',
+        items: [
+          'Sexe : soit tous les animaux de l’embarcation sont du même sexe, soit mâles et femelles alternent. Le deuxième animal fixe la règle.',
+          'Poids : le total de l’embarcation ne dépasse jamais 21.',
+          'Si l’on ne peut pas : reprendre en main tous les animaux de l’embarcation, puis y poser l’animal de son choix.',
+        ],
+      },
+      {
+        title: 'Astuces',
+        items: [
+          'Paire : poser la même espèce que le dernier animal de l’embarcation permet de rejouer après avoir déplacé Noé.',
+          '21 pile : l’embarcation s’en va et une autre la remplace. On donne des animaux de sa main aux adversaires de son choix : 1 au premier départ, 2 au deuxième, puis 3 et 4.',
+        ],
+      },
+      {
+        title: 'Pouvoirs des animaux',
+        items: [
+          'Escargot : on choisit son sexe en le jouant.',
+          'Girafe : regarder la main d’un adversaire.',
+          'Âne : Noé ne bouge pas.',
+          'Lion : piocher une carte chez un adversaire, puis lui en rendre une.',
+          'Pivert : la limite de l’embarcation passe de 21 à 13.',
+        ],
+      },
+      {
+        title: 'Fin de manche',
+        body: 'La manche s’arrête quand un joueur n’a plus d’animaux, ou quand une embarcation part sans pouvoir être remplacée. Chacun marque les gouttes d’eau de ses animaux restants (0 si sa main est vide).',
+      },
+      {
+        title: 'Fin de partie',
+        body: 'Après 3 manches, le plus petit total gagne.',
+        items: ['Variante : jouer jusqu’à ce qu’un joueur atteigne 26 points, au lieu de 3 manches.'],
+      },
+    ],
+  },
+  {
+    id: 'wizard',
+    name: 'Wizard',
+    emoji: '🧙',
+    minPlayers: 3,
+    maxPlayers: 6,
+    durationMinutes: 45,
+    winner: 'highest',
+    endCondition: { type: 'rounds', count: 20 },
+    // Une carte de plus à chaque manche, jusqu'à distribuer les 60
+    roundsByPlayers: { 3: 20, 4: 15, 5: 12, 6: 10 },
+    endDescription: 'après 20 manches à 3 joueurs, 15 à 4, 12 à 5 ou 10 à 6',
+    scoring: {
+      fields: [
+        { kind: 'number', key: 'bid', label: 'Plis annoncés', icon: '🔮', signed: false },
+        { kind: 'number', key: 'tricks', label: 'Plis gagnés', icon: '🃏', signed: false },
+      ],
+      compute: ({ bid, tricks }) => (bid === tricks ? 20 + 10 * tricks : -10 * Math.abs(bid - tricks)),
+      tieBreakers: [],
+    },
+    rules: [
+      {
+        title: 'But du jeu',
+        body: 'Prédire exactement combien de plis on va gagner à chaque manche. Une prédiction juste rapporte des points, une erreur en coûte. Le plus haut total gagne.',
+      },
+      {
+        title: 'Matériel',
+        body: '60 cartes : 4 couleurs (jaune, rouge, vert, bleu) de 1 à 13, 4 Wizards et 4 Fous.',
+      },
+      {
+        title: 'Manches',
+        body: 'On distribue une carte chacun à la première manche, deux à la deuxième, etc., jusqu’à distribuer tout le paquet :',
+        items: ['3 joueurs : 20 manches', '4 joueurs : 15 manches', '5 joueurs : 12 manches', '6 joueurs : 10 manches'],
+      },
+      {
+        title: 'Atout',
+        body: 'Après la distribution, retourner la carte suivante : sa couleur est l’atout.',
+        items: ['Un Wizard : le donneur regarde sa main et choisit l’atout.', 'Un Fou, ou la dernière manche : pas d’atout.'],
+      },
+      {
+        title: 'Prédictions',
+        body: 'En commençant à gauche du donneur, chacun annonce combien de plis il pense gagner. On le note avant de jouer.',
+      },
+      {
+        title: 'Jouer les plis',
+        items: [
+          'Le joueur à gauche du donneur entame le premier pli ; ensuite, c’est le gagnant du pli précédent.',
+          'Il faut fournir la couleur demandée si on le peut. Sinon, on joue ce qu’on veut : couper n’est pas obligatoire.',
+          'Un Wizard ou un Fou peut toujours se jouer, même si l’on a la couleur demandée.',
+          'Si le pli commence par un Wizard, chacun joue ce qu’il veut. S’il commence par un Fou, c’est la première carte numérotée qui fixe la couleur.',
+        ],
+      },
+      {
+        title: 'Qui gagne le pli ?',
+        items: [
+          'Le premier Wizard joué.',
+          'Sinon, le plus fort atout.',
+          'Sinon, la plus forte carte de la couleur demandée.',
+          'Un Fou perd toujours, sauf si tout le monde a joué un Fou : le premier gagne.',
+        ],
+      },
+      {
+        title: 'Score de manche',
+        items: [
+          'Prédiction exacte : 20 points, plus 10 par pli gagné (0 annoncé et 0 gagné rapporte 20).',
+          'Prédiction fausse : −10 points par pli d’écart, en plus ou en moins.',
+          'Le total peut être négatif.',
+        ],
+      },
+      {
+        title: 'Fin de partie',
+        body: 'Après la dernière manche, le plus haut total gagne. En cas d’égalité, on partage la victoire.',
+      },
+      {
+        title: 'Variante « Plus ou moins un »',
+        body: 'Le dernier à annoncer doit choisir un nombre qui empêche le total des prédictions d’être égal au nombre de plis : quelqu’un se trompera forcément.',
+      },
+    ],
+  },
+  {
+    id: 'deux-sans-trois',
+    name: '2 sans 3',
+    emoji: '✌️',
+    minPlayers: 2,
+    maxPlayers: 4,
+    durationMinutes: 25,
+    winner: 'highest',
+    endCondition: { type: 'rounds', count: 1 },
+    scoring: {
+      entry: 'modal',
+      fields: [
+        { kind: 'number', key: 'singles', label: 'Couleurs à 1', icon: '1️⃣', signed: false, optional: true },
+        { kind: 'number', key: 'pairs', label: 'Couleurs à 2', icon: '2️⃣', signed: false, optional: true },
+        { kind: 'number', key: 'hidden', label: 'Face cachée', icon: '🙈', signed: false, optional: true },
+        ...TWO_NOT_THREE_BONUSES.map((value): ScoreField => ({
+          kind: 'toggle',
+          key: `b${value}`,
+          label: String(value),
+          icon: `⭐${value}`,
+          group: 'Bonus intermédiaire',
+          exclusive: true,
+        })),
+      ],
+      groupLimits: { 'Bonus intermédiaire': 1 },
+      compute: twoNotThreeScore,
+      tieBreakers: [],
+      hint: (detail) => {
+        const visible = detail.singles + detail.pairs;
+        if (visible > 7) return '⚠️ Il n’y a que 7 couleurs';
+        if (detail.hidden % 3 !== 0) return '⚠️ Les cartes face cachée vont par trois';
+        const bonus = twoNotThreeFinalBonus(detail);
+        return bonus > 0 ? `🎨 ${visible} couleurs visibles : bonus final +${bonus}` : null;
+      },
+    },
+    rules: [
+      {
+        title: 'But du jeu',
+        body: 'Récupérer une ou deux cartes de chaque couleur, mais jamais trois. Le plus haut score gagne.',
+      },
+      {
+        title: 'Matériel',
+        items: [
+          '3 cartes Départ : 0, 30 et 60.',
+          '84 cartes de 7 couleurs et 3 cartes sans couleur (15, 45 et 75).',
+          '4 Bonus intermédiaires (10, 7, 5 et 3) et 4 Bonus finaux.',
+        ],
+      },
+      {
+        title: 'Mise en place',
+        items: [
+          'Poser les cartes 0, 30 et 60 en colonne : chacune commence une rangée.',
+          'Ajouter 3 cartes au hasard dans leur rangée : 1 à 29 avec le 0, 31 à 59 avec le 30, 61 à 89 avec le 60.',
+          'Distribuer 20 cartes à chacun : c’est sa pioche personnelle, dont il tire 8 cartes.',
+          'Empiler les Bonus intermédiaires, le 10 au-dessus. Le plus jeune commence.',
+        ],
+      },
+      {
+        title: 'Tour de jeu',
+        items: [
+          'Poser une carte dans sa rangée, toujours en ordre croissant.',
+          'Une rangée compte au plus 4 cartes, carte Départ comprise. Si la sienne est la cinquième, on doit en récupérer.',
+          'Si sa carte est la plus forte de la rangée : prendre celle juste après la carte Départ.',
+          'Sinon : prendre toutes les cartes plus fortes que la sienne.',
+          'Quand il ne reste que 2 cartes en main, en piocher 6.',
+        ],
+      },
+      {
+        title: 'Sa collection',
+        items: [
+          'Les cartes récupérées se posent devant soi, triées par couleur.',
+          'Troisième carte d’une couleur : retourner les trois face cachée. La couleur repart de zéro.',
+          'Les cartes 15, 45 et 75 retournent dans la boîte.',
+          'Dès qu’on a les 7 couleurs visibles, prendre le premier Bonus intermédiaire de la pile (une fois par partie).',
+        ],
+      },
+      {
+        title: 'Fin de partie et score',
+        body: 'La partie s’arrête quand chacun n’a plus que 2 cartes en main et une pioche vide. Ces 2 cartes ne comptent pas.',
+        items: [
+          'Couleur avec 1 carte visible : 1 point',
+          'Couleur avec 2 cartes visibles : 5 points',
+          'Carte face cachée : −1 point chacune',
+          'Bonus intermédiaire : 10, 7, 5 ou 3 points',
+          'Bonus final : 5 points pour 6 couleurs visibles, 10 points pour 7 (calculé par l’app)',
+        ],
+      },
+      {
+        title: 'Vainqueur',
+        body: 'Le plus haut score gagne. En cas d’égalité, on partage la victoire.',
+      },
+    ],
+  },
+  {
+    id: 'crack-list',
+    name: 'Crack List',
+    emoji: '🔠',
+    minPlayers: 2,
+    maxPlayers: 8,
+    durationMinutes: 30,
+    winner: 'highest',
+    endCondition: { type: 'threshold', points: 3 },
+    endDescription: 'dès qu’un joueur a gagné 3 manches',
+    scoring: ROUND_WINNER_SCORING,
+    rules: [
+      {
+        title: 'But du jeu',
+        body: 'Se débarrasser de ses cartes en trouvant des mots qui correspondent à la liste et commencent par ses lettres. Le premier à gagner 3 manches l’emporte.',
+      },
+      {
+        title: 'Mise en place',
+        items: [
+          'Le plus jeune tire une carte Liste (bleue) et choisit une de ses 3 listes. Ensuite, c’est le gagnant de la manche précédente.',
+          'Distribuer 8 cartes rouges (Lettres et Actions) à chacun. Le reste forme la pioche.',
+        ],
+      },
+      {
+        title: 'Tour de jeu',
+        items: [
+          'On a 20 secondes pour jouer une carte Lettre, en donnant une réponse qui commence par cette lettre, ou une carte Action.',
+          'Réponse fausse ou déjà donnée : reprendre sa carte et en piocher une.',
+          'Trop lent : piocher une carte. Les autres peuvent décompter les 5 dernières secondes.',
+          'En cas de doute, on vérifie sur internet ou on vote à main levée.',
+        ],
+      },
+      {
+        title: 'Lettres bonus',
+        body: 'Les lettres difficiles portent un +1, un +2 ou un +3 : on fait piocher autant de cartes aux adversaires de son choix, en les répartissant comme on veut.',
+      },
+      {
+        title: 'Cartes Action',
+        items: [
+          'Switch : le sens du jeu change.',
+          'Stop : le joueur suivant passe son tour.',
+          'Swap : échanger toute sa main avec un adversaire.',
+          'Crack List : tirer une nouvelle carte Liste et choisir la nouvelle liste.',
+        ],
+      },
+      {
+        title: 'Fin de manche',
+        items: [
+          'Avec une seule carte en main, on n’a plus que 10 secondes pour jouer.',
+          'On ne peut pas finir sur une carte Action.',
+          'Le premier à poser sa dernière carte Lettre gagne la manche.',
+        ],
+      },
+      {
+        title: 'Fin de partie',
+        body: 'Le premier à gagner 3 manches l’emporte. Dans l’app, coche le gagnant de chaque manche.',
+      },
+      {
+        title: 'Variantes',
+        items: [
+          'Aux points : fixer un nombre de manches ; le gagnant de chacune marque 1 point par carte restée dans les mains adverses (l’app ne compte pas cette variante).',
+          'En équipes de 2 ou 3 joueurs qui s’entraident.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'crack-story',
+    name: 'Crack Story',
+    emoji: '📖',
+    minPlayers: 2,
+    maxPlayers: 8,
+    durationMinutes: 30,
+    winner: 'highest',
+    endCondition: { type: 'threshold', points: 3 },
+    endDescription: 'dès qu’un joueur a gagné 3 manches',
+    scoring: ROUND_WINNER_SCORING,
+    rules: [
+      {
+        title: 'But du jeu',
+        body: 'On invente une histoire tous ensemble, un mot à la fois, en la répétant depuis le début à chaque tour. Le premier à se débarrasser de ses cartes gagne la manche ; il en faut 3 pour gagner la partie.',
+      },
+      {
+        title: 'Mise en place',
+        items: [
+          'Distribuer 8 cartes à chacun. Le reste forme la pioche.',
+          'Le donneur pose une carte et dit le premier mot de l’histoire, qui commence par la lettre de sa carte. On joue dans le sens horaire.',
+        ],
+      },
+      {
+        title: 'Tour de jeu',
+        items: [
+          'Répéter toute l’histoire sans erreur, puis ajouter un mot qui commence par la lettre de sa carte.',
+          'Erreur, ou mot qui ne va pas dans la phrase : reprendre sa carte et en piocher une. En cas de doute, on vote à main levée.',
+          'Trop lent : les autres décomptent à partir de 5, puis on pioche une carte et on passe.',
+          'Avec une apostrophe, c’est la lettre d’avant qui compte (« s’emmêlent » commence par S).',
+          'Si tout le monde pioche à la suite, l’histoire est abandonnée : le premier à avoir pioché en commence une nouvelle.',
+        ],
+      },
+      {
+        title: 'Cartes Lettre',
+        items: [
+          'Simple : ajouter un mot.',
+          'Rejouer : ajouter un mot, puis jouer une autre carte si l’on veut.',
+          'Cachée : ajouter un mot, puis retourner la carte face cachée.',
+          '+1 : ajouter un mot et faire piocher une carte au joueur de son choix.',
+          'Joker : la lettre de son choix.',
+        ],
+      },
+      {
+        title: 'Autres cartes',
+        items: [
+          'Story : après une répétition parfaite, elle termine l’histoire. On répartit 3 cartes de la pioche entre 1, 2 ou 3 joueurs, et le suivant commence une nouvelle histoire.',
+          'Inverse : le sens du jeu change.',
+          'Échange : échanger sa main avec un adversaire. Si c’est sa dernière carte, on offre la victoire au joueur de son choix.',
+        ],
+      },
+      {
+        title: 'Fin de manche et de partie',
+        body: 'Le premier à poser sa dernière carte gagne la manche et commence la première histoire de la suivante. Le premier à gagner 3 manches l’emporte. Dans l’app, coche le gagnant de chaque manche.',
+      },
+    ],
+  },
 ];
+
+/** Condition de fin d'une partie, une fois le nombre de joueurs connu */
+export function getEndCondition(game: Pick<Game, 'endCondition' | 'roundsByPlayers'>, playerCount: number): EndCondition {
+  const count = game.roundsByPlayers?.[playerCount];
+  return count === undefined ? game.endCondition : { type: 'rounds', count };
+}
 
 export function formatPlayers(game: Pick<Game, 'minPlayers' | 'maxPlayers'>): string {
   if (game.maxPlayers === undefined) return `${game.minPlayers} joueurs et plus`;

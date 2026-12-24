@@ -14,6 +14,16 @@ export type ChangelogEntry = {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-24-b',
+    date: '2026-12-24',
+    title: 'Dix jeux de plus',
+    items: [
+      '🃏 Uno, Uno Boomo, Wizard, 2 sans 3, Noé et Salade 2 points',
+      '🎉 Canardage, Armadöra, Crack List et Crack Story',
+      '🧮 Calcul des scores intégré : annonces de Wizard, mains du Uno, couleurs de 2 sans 3…',
+    ],
+  },
+  {
     id: '2026-12-24',
     date: '2026-12-24',
     title: 'Deux nouveaux jeux',

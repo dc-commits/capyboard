@@ -6,6 +6,7 @@ import { Button } from '@/components/Button';
 import { DetailedRoundEntry, formatDetail, parseDetail, type DetailDraft } from '@/components/DetailedRoundEntry';
 import { ScoreInput } from '@/components/ScoreInput';
 import { WinnerPicker } from '@/components/WinnerPicker';
+import { getEndCondition } from '@/data/games';
 import { useContentStyle } from '@/hooks/useContentStyle';
 import { useGames } from '@/store/games';
 import { usePlayers } from '@/store/players';
@@ -49,12 +50,13 @@ export default function MatchScreen() {
   const canAdd = scoring ? computedScores !== null : canAddSimple;
 
   const submitRound = () => {
+    const endCondition = getEndCondition(game, match.players.length);
     if (scoring) {
       if (!completeDetails || !computedScores) return;
-      addRound(match.id, { scores: computedScores, details: completeDetails }, game.endCondition);
+      addRound(match.id, { scores: computedScores, details: completeDetails }, endCondition);
       setDetailDraft([]);
     } else {
-      addRound(match.id, { scores: parsed }, game.endCondition);
+      addRound(match.id, { scores: parsed }, endCondition);
       setDraft([]);
     }
   };

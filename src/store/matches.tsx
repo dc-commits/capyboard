@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { EndCondition, Game, RoundDetail, TieBreaker } from '@/data/games';
+import { getEndCondition, type EndCondition, type Game, type RoundDetail, type TieBreaker } from '@/data/games';
 import type { Player } from '@/store/players';
 import { createId } from '@/utils/id';
 
@@ -156,7 +156,7 @@ function joinNames(names: string[]): string {
 /** Où en est une partie en cours par rapport à sa condition de fin */
 export function getProgress(match: Match, game: Game): string {
   if (game.scoreless) return 'Désignez le gagnant à la fin de la partie';
-  const { endCondition } = game;
+  const endCondition = getEndCondition(game, match.players.length);
   if (endCondition.type === 'rounds') {
     const next = match.rounds.length + 1;
     return next >= endCondition.count
@@ -175,7 +175,7 @@ export function getProgress(match: Match, game: Game): string {
 /** Pourquoi une partie terminée s'est arrêtée */
 export function getEndReason(match: Match, game: Game): string {
   if (game.scoreless) return 'Partie terminée';
-  const { endCondition } = game;
+  const endCondition = getEndCondition(game, match.players.length);
   const played = `${match.rounds.length} manche${match.rounds.length > 1 ? 's' : ''}`;
   if (endCondition.type === 'rounds') {
     return match.rounds.length >= endCondition.count ? `Partie terminée en ${played}` : `Partie arrêtée après ${played}`;
