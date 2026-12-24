@@ -25,6 +25,7 @@ export default function PlayersScreen() {
       ListHeaderComponent={
         <View style={styles.header}>
           <Button label="+ Nouveau joueur" onPress={() => router.push('/players/new')} />
+          {players.length >= 2 && <Button label="💞 Goûts en commun" variant="secondary" onPress={() => router.push('/players/common')} />}
           <OverallLeaderboard />
         </View>
       }

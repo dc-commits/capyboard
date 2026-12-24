@@ -38,7 +38,7 @@ Application mobile (Android, iOS) pour lire les règles de ses jeux de société
 - **Scores cachés** (au choix, à tout moment) : manches et totaux masqués jusqu'à la fin, puis révélation d'un coup ; la revanche garde le mode.
 - **Parties en cours** sur l'accueil, pour reprendre en un toucher.
 - **Profils de joueurs** (avatar, couleur) et **statistiques** : victoires, meilleur score, moyenne par jeu.
-- **Avis des joueurs** (❤️ j'adore, 👍 j'aime bien, 👎 pas pour moi), donnés sur la fiche d'un jeu ou en fin de partie. Dans la bibliothèque, « Qui joue ce soir ? » garde les jeux jouables par les présents : d'abord ceux qui ne déplaisent à personne, puis les plus appréciés.
+- **Avis des joueurs** (❤️ j'adore, 👍 j'aime bien, 👎 pas pour moi), donnés sur la fiche d'un jeu ou en fin de partie. Dans la bibliothèque, « Qui joue ce soir ? » garde les jeux jouables par les présents : d'abord ceux qui ne déplaisent à personne, puis les plus appréciés. Dans l'écran Joueurs, « Goûts en commun » liste les jeux que tous les joueurs cochés adorent, aiment ou rejettent.
 - **Classement général** tous jeux confondus (écran Joueurs) et **calendrier** des journées de jeu, avec le meilleur joueur de chaque jour et le champion du mois.
 - **Boîte à outils** (🧰 sur l'accueil et dans une partie) : dés d4 à d20, sablier avec alerte de fin, tirage du premier joueur (les joueurs de la partie, ou des profils et invités), pile ou face.
 - **Sauvegarde Google Drive** (Android) : connexion au compte Google, sauvegarde automatique quand on quitte l'app si quelque chose a changé, restauration sur un nouveau téléphone.
@@ -83,7 +83,7 @@ src/
     games/[id]/        Fiche d'un jeu, règles, nouvelle partie, modification
     games/new.tsx      Création d'un jeu
     matches/[matchId]  Feuille de score d'une partie
-    players/           Liste, création et fiche des joueurs
+    players/           Liste, création et fiche des joueurs, goûts en commun
   components/          Composants partagés (saisie détaillée, avatar…)
   data/games.ts        Catalogue intégré : fiche, règles, calcul des scores
   store/               Données persistées (jeux créés et bibliothèque, parties, joueurs, favoris) et stats
