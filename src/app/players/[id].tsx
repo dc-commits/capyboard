@@ -3,10 +3,12 @@ import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/Button';
+import { PlayerTastes } from '@/components/PlayerTastes';
 import { PlayerForm } from '@/components/PlayerForm';
 import { useContentStyle } from '@/hooks/useContentStyle';
 import { useGames } from '@/store/games';
 import { useMatches } from '@/store/matches';
+import { useOpinions } from '@/store/opinions';
 import { usePlayers } from '@/store/players';
 import { getPlayerStats } from '@/store/stats';
 import { colors, common } from '@/theme';
@@ -30,6 +32,7 @@ export default function PlayerScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { getPlayer, updatePlayer, deletePlayer } = usePlayers();
   const { matches, renamePlayer } = useMatches();
+  const { removePlayerOpinions } = useOpinions();
   const [editing, setEditing] = useState(false);
   const player = getPlayer(id);
 
@@ -46,6 +49,7 @@ export default function PlayerScreen() {
         onPress: () => {
           router.back();
           deletePlayer(player.id);
+          removePlayerOpinions(player.id);
         },
       },
     ]);
@@ -75,6 +79,8 @@ export default function PlayerScreen() {
               <Stat value={String(stats.wins)} label={stats.wins > 1 ? 'victoires' : 'victoire'} />
               <Stat value={winRate(stats.wins, stats.played)} label="de victoires" />
             </View>
+
+            <PlayerTastes playerId={player.id} games={games} />
 
             <Text style={common.sectionTitle}>Par jeu</Text>
             {stats.byGame.length === 0 && <Text style={common.subtitle}>Aucune partie terminée pour l’instant.</Text>}

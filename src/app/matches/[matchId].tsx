@@ -4,11 +4,13 @@ import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleShee
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/Button';
 import { DetailedRoundEntry, formatDetail, parseDetail, type DetailDraft } from '@/components/DetailedRoundEntry';
+import { OpinionPrompt } from '@/components/OpinionPrompt';
 import { ScoreInput } from '@/components/ScoreInput';
 import { WinnerPicker } from '@/components/WinnerPicker';
 import { getEndCondition } from '@/data/games';
 import { useContentStyle } from '@/hooks/useContentStyle';
 import { useGames } from '@/store/games';
+import { useOpinions } from '@/store/opinions';
 import { usePlayers } from '@/store/players';
 import { areScoresHidden, getEndReason, getProgress, getTieBreakerTotals, getTotals, getWinners, useMatches } from '@/store/matches';
 import { colors, common } from '@/theme';
@@ -18,6 +20,7 @@ export default function MatchScreen() {
   const contentStyle = useContentStyle();
   const { matchId } = useLocalSearchParams<{ matchId: string }>();
   const { getPlayer } = usePlayers();
+  const { loaded: opinionsLoaded } = useOpinions();
   const { matches, createMatch, addRound, removeRound, finishMatch, setWinners, resumeMatch, setHiddenScores, revealScores, deleteMatch } =
     useMatches();
   const match = matches.find((candidate) => candidate.id === matchId);
@@ -270,6 +273,7 @@ export default function MatchScreen() {
               {decidedBy && <Text style={common.subtitle}>Égalité départagée par {decidedBy}</Text>}
               <Text style={common.subtitle}>{getEndReason(match, game)}</Text>
             </View>
+            {opinionsLoaded && <OpinionPrompt gameId={game.id} players={avatars.filter((player) => player !== undefined)} />}
             <Button label="🔁 Revanche" onPress={rematch} />
             <Button
               label={game.scoreless ? 'Modifier le gagnant' : 'Reprendre la partie'}

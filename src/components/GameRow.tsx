@@ -1,6 +1,8 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { OpinionSummary } from '@/components/OpinionSummary';
 import { formatDuration, formatPlayers, type Game } from '@/data/games';
+import type { Player } from '@/store/players';
 import { colors, common } from '@/theme';
 
 type Props = {
@@ -8,10 +10,12 @@ type Props = {
   playedCount: number;
   favorite: boolean;
   onToggleFavorite: () => void;
+  /** Joueurs dont on affiche l'avis sous le jeu */
+  opinionPlayers?: Player[];
 };
 
 /** Ligne d'un jeu de la bibliothèque : fiche, nombre de parties et étoile des favoris */
-export function GameRow({ game, playedCount, favorite, onToggleFavorite }: Props) {
+export function GameRow({ game, playedCount, favorite, onToggleFavorite, opinionPlayers }: Props) {
   return (
     <Pressable
       onPress={() => router.push({ pathname: '/games/[id]', params: { id: game.id } })}
@@ -23,6 +27,7 @@ export function GameRow({ game, playedCount, favorite, onToggleFavorite }: Props
         <Text style={common.subtitle}>
           {formatPlayers(game)} · {formatDuration(game)}
         </Text>
+        {opinionPlayers && <OpinionSummary gameId={game.id} players={opinionPlayers} />}
       </View>
       {playedCount > 0 && <Text style={styles.badge}>{playedCount}</Text>}
       <Pressable

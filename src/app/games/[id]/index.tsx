@@ -1,12 +1,14 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/components/Button';
+import { GameOpinions } from '@/components/GameOpinions';
 import { GameLeaderboard } from '@/components/GameLeaderboard';
 import { describeEnd, formatDuration, formatPlayers } from '@/data/games';
 import { useContentStyle } from '@/hooks/useContentStyle';
 import { useFavorites } from '@/store/favorites';
 import { useGames } from '@/store/games';
 import { getTotals, getWinners, useMatches } from '@/store/matches';
+import { useOpinions } from '@/store/opinions';
 import { colors, common } from '@/theme';
 
 export default function GameScreen() {
@@ -16,6 +18,7 @@ export default function GameScreen() {
   const game = getGame(id);
   const { matches, deleteMatch } = useMatches();
   const { isFavorite, toggleFavorite } = useFavorites();
+  const { removeGameOpinions } = useOpinions();
 
   if (!game) return <Text style={common.content}>Jeu introuvable</Text>;
 
@@ -37,6 +40,7 @@ export default function GameScreen() {
             router.back();
             gameMatches.forEach((match) => deleteMatch(match.id));
             deleteGame(game.id);
+            removeGameOpinions(game.id);
           },
         },
       ],
@@ -85,6 +89,8 @@ export default function GameScreen() {
         onPress={() => router.push({ pathname: '/games/[id]/rules', params: { id: game.id } })}
       />
       <Button label="➕  Nouvelle partie" onPress={() => router.push({ pathname: '/games/[id]/new-match', params: { id: game.id } })} />
+
+      <GameOpinions gameId={game.id} />
 
       <GameLeaderboard game={game} />
 

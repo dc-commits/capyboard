@@ -4,6 +4,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/Button';
 import { Chip } from '@/components/Chip';
+import { PlayerChip } from '@/components/PlayerChip';
 import { useContentStyle } from '@/hooks/useContentStyle';
 import { useGames } from '@/store/games';
 import { useMatches } from '@/store/matches';
@@ -100,21 +101,9 @@ export default function NewMatchScreen() {
 
         <Text style={common.sectionTitle}>Profils</Text>
         <View style={styles.chips}>
-          {players.map((player) => {
-            const checked = selectedIds.includes(player.id);
-            return (
-              <Pressable
-                key={player.id}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked }}
-                onPress={() => toggle(player.id)}
-                style={[styles.chip, checked && styles.chipChecked]}
-              >
-                <Avatar avatar={player.avatar} color={player.color} size={26} />
-                <Text style={[styles.chipText, checked && styles.chipTextChecked]}>{player.name}</Text>
-              </Pressable>
-            );
-          })}
+          {players.map((player) => (
+            <PlayerChip key={player.id} player={player} checked={selectedIds.includes(player.id)} onPress={() => toggle(player.id)} />
+          ))}
         </View>
 
         <View style={styles.addRow}>
@@ -146,21 +135,6 @@ const styles = StyleSheet.create({
   orderName: { flex: 1, fontSize: 16, color: colors.text },
   remove: { fontSize: 18, color: colors.muted, paddingHorizontal: 4 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingLeft: 4,
-    paddingRight: 12,
-    paddingVertical: 4,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-  },
-  chipChecked: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { fontSize: 15, color: colors.text },
-  chipTextChecked: { color: colors.primaryText, fontWeight: '600' },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   addInput: { flex: 1 },
   addButton: { paddingHorizontal: 8, paddingVertical: 10 },

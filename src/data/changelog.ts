@@ -14,6 +14,15 @@ export type ChangelogEntry = {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-24-e',
+    date: '2026-12-24',
+    title: 'Qui aime quoi ?',
+    items: [
+      '❤️ Chaque joueur peut donner son avis sur un jeu, depuis sa fiche ou en fin de partie',
+      '🎲 « Qui joue ce soir ? » dans la bibliothèque : coche les présents, les jeux qui leur plaisent passent en tête',
+    ],
+  },
+  {
     id: '2026-12-24-d',
     date: '2026-12-24',
     title: 'Un nouveau jeu',
