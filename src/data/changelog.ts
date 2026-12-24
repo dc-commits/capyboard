@@ -14,6 +14,12 @@ export type ChangelogEntry = {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-24-d',
+    date: '2026-12-24',
+    title: 'Un nouveau jeu',
+    items: ['💌 Love Letter, avec le nombre de pions à atteindre selon le nombre de joueurs'],
+  },
+  {
     id: '2026-12-24-c',
     date: '2026-12-24',
     title: 'Encore neuf jeux',

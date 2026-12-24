@@ -208,11 +208,14 @@ export type Winners = {
 export function getWinners(match: Match, game: Game): Winners {
   if (game.scoreless) return { leaders: match.winnerIndexes ?? [] };
   if (match.rounds.length === 0) return { leaders: [] };
-  let leaders = keepBest(
-    match.players.map((_, index) => index),
-    getTotals(match),
-    game.winner,
-  );
+  const totals = getTotals(match);
+  const indexes = match.players.map((_, index) => index);
+  const endCondition = getEndCondition(game, match.players.length);
+  if (game.sharedThresholdWin && endCondition.type === 'threshold') {
+    const reached = indexes.filter((index) => totals[index] >= endCondition.points);
+    if (reached.length > 0) return { leaders: reached };
+  }
+  let leaders = keepBest(indexes, totals, game.winner);
   const hasAllDetails =
     match.details?.length === match.rounds.length && match.details.every((round) => round.length === match.players.length);
   if (leaders.length < 2 || !game.scoring || !hasAllDetails) return { leaders };

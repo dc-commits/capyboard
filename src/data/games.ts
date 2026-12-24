@@ -88,6 +88,10 @@ export type Game = {
   endCondition: EndCondition;
   /** Nombre de manches selon le nombre de joueurs (remplace celui de `endCondition`) */
   roundsByPlayers?: Record<number, number>;
+  /** Seuil de points selon le nombre de joueurs (remplace celui de `endCondition`) */
+  pointsByPlayers?: Record<number, number>;
+  /** Tous ceux qui atteignent le seuil gagnent ensemble, même avec des totaux différents */
+  sharedThresholdWin?: boolean;
   /** Remplace la description générée de la fin de partie (jeux sans score, par exemple) */
   endDescription?: string;
   /** Pas de score : en fin de partie, on désigne seulement le ou les gagnants */
@@ -2569,12 +2573,101 @@ export const BUILT_IN_GAMES: Game[] = [
       },
     ],
   },
+  {
+    id: 'love-letter',
+    name: 'Love Letter',
+    emoji: '💌',
+    minPlayers: 2,
+    maxPlayers: 6,
+    durationMinutes: 20,
+    winner: 'highest',
+    endCondition: { type: 'threshold', points: 4 },
+    pointsByPlayers: { 2: 6, 3: 5, 4: 4, 5: 3, 6: 3 },
+    sharedThresholdWin: true,
+    endDescription: 'à 6 pions Faveur à 2 joueurs, 5 à 3, 4 à 4, 3 à 5 ou 6',
+    scoring: {
+      fields: [
+        // Pas exclusif : à égalité, tous les gagnants reçoivent un pion
+        { kind: 'toggle', key: 'won', label: 'A gagné la manche', icon: '💌' },
+        { kind: 'toggle', key: 'spy', label: 'Espionne', icon: '🕵️', exclusive: true },
+      ],
+      compute: ({ won, spy }, round) => (round.some((detail) => detail?.won) ? won + spy : null),
+      tieBreakers: [],
+    },
+    rules: [
+      {
+        title: 'But du jeu',
+        body: 'Faire parvenir sa lettre à la Princesse : être le dernier en jeu, ou avoir la carte la plus forte quand la pioche est vide. Chaque manche gagnée rapporte un pion Faveur.',
+      },
+      {
+        title: 'Matériel',
+        body: '21 cartes Personnage de 0 à 9, 6 cartes de référence et 13 pions Faveur.',
+      },
+      {
+        title: 'Mise en place',
+        items: [
+          'Mélanger les cartes et en écarter une face cachée, sans la regarder. À 2 joueurs, en écarter 3 de plus, face visible.',
+          'Distribuer une carte à chacun. Le reste forme la pioche.',
+          'Le dernier à avoir écrit une lettre à la main commence. Ensuite, c’est le gagnant de la manche précédente.',
+        ],
+      },
+      {
+        title: 'Tour de jeu',
+        items: [
+          'Piocher une carte, puis jouer une de ses deux cartes face visible devant soi et appliquer son effet.',
+          'Un joueur éliminé défausse sa main face visible, sans appliquer son effet, et attend la manche suivante.',
+          'Les cartes jouées restent visibles : elles aident à deviner celles des autres.',
+        ],
+      },
+      {
+        title: 'Les personnages',
+        items: [
+          '0 · Espionne (×2) : à la fin de la manche, si l’on est le seul joueur encore en jeu à en avoir joué ou défaussé une, on gagne un pion.',
+          '1 · Garde (×6) : nommer un personnage, sauf le Garde. Si le joueur visé l’a en main, il est éliminé.',
+          '2 · Prêtre (×2) : regarder la main d’un autre joueur.',
+          '3 · Baron (×2) : comparer sa main avec celle d’un autre joueur. La plus faible est éliminée ; à égalité, rien ne se passe.',
+          '4 · Servante (×2) : personne ne peut nous viser jusqu’à notre prochain tour.',
+          '5 · Prince (×2) : un joueur, soi-même compris, défausse sa main et repioche. Si la pioche est vide, il prend la carte écartée.',
+          '6 · Chancelier (×2) : piocher 2 cartes, en garder une sur les trois et remettre les autres sous la pioche.',
+          '7 · Roi (×1) : échanger sa main avec celle d’un autre joueur.',
+          '8 · Comtesse (×1) : on doit la jouer si l’on a aussi le Roi ou un Prince en main.',
+          '9 · Princesse (×1) : la jouer ou la défausser élimine aussitôt.',
+        ],
+      },
+      {
+        title: 'Si tout le monde est protégé',
+        body: 'Quand tous les autres ont joué une Servante, le Garde, le Prêtre, le Baron et le Roi n’ont pas d’effet. Le Prince se joue alors sur soi-même.',
+      },
+      {
+        title: 'Fin de manche',
+        items: [
+          'S’il ne reste qu’un joueur, il gagne un pion.',
+          'Si la pioche est vide à la fin d’un tour, la carte la plus forte gagne un pion. À égalité, tous les gagnants en reçoivent un.',
+          'L’Espionne rapporte un pion en plus, même à un joueur qui n’a pas gagné la manche.',
+        ],
+      },
+      {
+        title: 'Fin de partie',
+        body: 'La partie s’arrête dès qu’un joueur a assez de pions. Si plusieurs y arrivent en même temps, ils gagnent ensemble.',
+        items: ['2 joueurs : 6 pions', '3 joueurs : 5 pions', '4 joueurs : 4 pions', '5 ou 6 joueurs : 3 pions'],
+      },
+      {
+        title: 'Version classique',
+        body: 'De 2 à 4 joueurs, on peut jouer avec 16 cartes : retirer un Garde, les 2 Chanceliers et les 2 Espionnes. Le reste ne change pas.',
+      },
+    ],
+  },
 ];
 
 /** Condition de fin d'une partie, une fois le nombre de joueurs connu */
-export function getEndCondition(game: Pick<Game, 'endCondition' | 'roundsByPlayers'>, playerCount: number): EndCondition {
+export function getEndCondition(
+  game: Pick<Game, 'endCondition' | 'roundsByPlayers' | 'pointsByPlayers'>,
+  playerCount: number,
+): EndCondition {
   const count = game.roundsByPlayers?.[playerCount];
-  return count === undefined ? game.endCondition : { type: 'rounds', count };
+  if (count !== undefined) return { type: 'rounds', count };
+  const points = game.pointsByPlayers?.[playerCount];
+  return points === undefined ? game.endCondition : { type: 'threshold', points };
 }
 
 export function formatPlayers(game: Pick<Game, 'minPlayers' | 'maxPlayers'>): string {
